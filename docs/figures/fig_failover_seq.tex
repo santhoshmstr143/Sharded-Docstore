@@ -1,0 +1,17 @@
+% Primary failure detection and follower promotion
+\begin{tikzpicture}
+\slife{0}{Old primary}{-9.0} \slife{4.6}{Coordinator}{-9.0} \slife{9.6}{Follower}{-9.0} \slife{13}{Router}{-9.0}
+\smsg{0}{4.6}{-0.8}{heartbeat every $H$ (term, seq, follower state)}
+\smsg[dashed]{4.6}{0}{-1.35}{lease grant ($L$)}
+\node[red!70!black, font=\bfseries] at (0,-1.95) {\Large $\times$};
+\node[red!70!black, font=\scriptsize, anchor=east] at (-0.25,-1.95) {crash};
+\snote{4.7}{-2.7}{no heartbeat for $\ge D$ $\Rightarrow$ primary failed;\\refuse lease renewals (\texttt{FAILOVER\_IN\_PROGRESS})}
+\smsg{4.6}{9.6}{-3.45}{\texttt{GET /internal/status}}
+\smsg[dashed]{9.6}{4.6}{-3.95}{last\_applied\_seq}
+\snote{4.7}{-4.95}{refuse if follower unsynced or behind;\\wait until old lease expiry $+M$;\\take topology lock; write failover intent;\\term$+1$, epochs$+1$, persist map}
+\smsg{4.6}{9.6}{-6.15}{\texttt{/internal/promote} (term, ranges, epochs, lease)}
+\snote{8.0}{-6.95}{persist term/role/ranges;\\become primary (degraded)}
+\smsg[dashed]{9.6}{4.6}{-7.6}{200}
+\snote{4.7}{-8.1}{record new primary; delete intent}
+\smsg[dashed]{13}{9.6}{-8.65}{reads OK; writes $\to$ 503 \texttt{REPLICATION\_UNAVAILABLE}}
+\end{tikzpicture}

@@ -1,0 +1,14 @@
+% Primary-follower replication state per shard
+\begin{tikzpicture}[font=\footnotesize,
+  b/.style={draw, rounded corners=2pt, align=center, fill=white, minimum width=40mm, minimum height=24mm},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[b, fill=orange!8] (p) at (0,0) {};
+\node[anchor=north, font=\small\bfseries] at (p.north) {Primary (term $t$)};
+\node[align=left, anchor=north west] at ([xshift=2mm,yshift=-6mm]p.north west) {WAL: $\ldots, s{-}1, s$\\engine (applied $\le$ commit)\\lease valid until $t_L$\\follower\_state = \texttt{SYNCED}};
+\node[b] (f) at (7,0) {};
+\node[anchor=north, font=\small\bfseries] at (f.north) {Follower (term $t$)};
+\node[align=left, anchor=north west] at ([xshift=2mm,yshift=-6mm]f.north west) {WAL: $\ldots, s{-}1, s$\\engine (serves follower reads)\\accepts only $seq = last{+}1$\\rejects term $<t$};
+\draw[arr] ([yshift=4mm]p.east) -- node[above]{replicate$(t, s, op)$} ([yshift=4mm]f.west);
+\draw[arr, dashed] ([yshift=-4mm]f.west) -- node[below]{ack$(s)$ after fsync} ([yshift=-4mm]p.east);
+\node[font=\scriptsize, text width=110mm, align=center] at (3.5,-1.9) {Commit point: a write is \texttt{COMMITTED} once the follower has \texttt{fsync}ed it. No ack within $T$ $\Rightarrow$ \texttt{OUTCOME\_UNKNOWN} (HTTP 202) and further writes on the shard are blocked until reconciled with \texttt{/internal/check-op}.};
+\end{tikzpicture}

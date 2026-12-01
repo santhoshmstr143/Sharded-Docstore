@@ -1,0 +1,23 @@
+% Live range migration state machine
+\begin{tikzpicture}[x=1.25cm,font=\footnotesize,
+  st/.style={draw, rounded corners=3pt, thick, minimum width=24mm, minimum height=8mm, align=center, fill=white},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+\node[st] (pl) at (0,0) {PLANNED};
+\node[st, fill=blue!6] (sc) at (3.2,0) {SNAPSHOT\_COPY};
+\node[st, fill=blue!6] (cu) at (6.4,0) {CATCHUP};
+\node[st, fill=orange!14] (pa) at (9.6,0) {PAUSE};
+\node[st, fill=orange!14] (fc) at (9.6,-2) {FINAL\_CATCHUP};
+\node[st, fill=orange!14] (ve) at (6.4,-2) {VERIFY};
+\node[st, fill=green!12, very thick] (co) at (3.2,-2) {CUTOVER};
+\node[st, fill=green!6] (cl) at (0,-2) {CLEANUP};
+\node[st, fill=green!20] (dn) at (0,-3.8) {DONE};
+\node[st, fill=red!8] (ab) at (6.4,-3.8) {ABORTING};
+\node[st, fill=red!15] (ad) at (9.6,-3.8) {ABORTED};
+\draw[arr] (pl) -- (sc); \draw[arr] (sc) -- (cu); \draw[arr] (cu) -- node[below, font=\scriptsize]{lag $\le 2$} (pa);
+\draw[arr] (pa) -- (fc); \draw[arr] (fc) -- (ve); \draw[arr] (ve) -- node[below, font=\scriptsize]{checksums} (co);
+\draw[arr] (co) -- (cl); \draw[arr] (cl) -- (dn); \draw[arr] (ab) -- (ad);
+\draw[arr, red!60!black, dashed] (ve) -- node[right]{failure} (ab);
+\node[font=\scriptsize, text width=45mm, align=left] at (0.4,-5.1) {\textit{Commit point}: coordinator durably flips the shard map (range epoch$+1$, \texttt{map\_version}$+1$). After it, only roll forward.};
+\node[font=\scriptsize, text width=48mm, align=left] at (9.9,-5.1) {Any failure before cutover: unpause source, purge destination staging, retried until confirmed.};
+\node[font=\scriptsize, align=center, anchor=west] at ([xshift=2mm]pa.east |- 0,-1) {writes to the range\\get \texttt{RANGE\_PAUSED}\\(PAUSE ... CUTOVER)};
+\end{tikzpicture}

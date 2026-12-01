@@ -1,0 +1,1245 @@
+% =============================================================================
+%  Sharded-Docstore -- A Distributed Document Database
+%  Final project report.  Build:  cd docs && latexmk -pdf FINAL_REPORT.tex
+%  (or: pdflatex FINAL_REPORT && pdflatex FINAL_REPORT)
+% =============================================================================
+\documentclass[10pt,a4paper,oneside]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,top=20mm,bottom=20mm,left=22mm,right=20mm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,longtable,multirow,array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,decorations.pathreplacing,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=green!40!black,urlcolor=blue!60!black,
+  pdftitle={Sharded-Docstore: A Distributed Document Database},pdfauthor={Team 50}}
+\usepackage[nameinlink]{cleveref}
+
+% ---------- typography ----------
+\setlength{\parskip}{0.3em}
+\setlength{\emergencystretch}{3em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.18}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\titleformat{\chapter}[hang]{\normalfont\LARGE\bfseries}{\thechapter}{0.6em}{}[\vspace{-0.3em}\titlerule]
+\titlespacing*{\chapter}{0pt}{6pt}{10pt}
+\titlespacing*{\section}{0pt}{1.0em}{0.4em}
+\titlespacing*{\subsection}{0pt}{0.8em}{0.3em}
+
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\chapter}{\if@openright\cleardoublepage\else\clearpage\fi}{\par\vspace{1.0em}}{}{}
+\makeatother
+
+% ---------- header / footer ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textsc{Sharded-Docstore}}
+\fancyhead[R]{\small\nouppercase{\leftmark}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- code ----------
+\definecolor{codebg}{RGB}{247,247,249}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{gray!40},
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,
+  keywordstyle=\color{blue!60!black}\bfseries,commentstyle=\color{green!40!black},stringstyle=\color{red!50!black},
+  xleftmargin=2pt,xrightmargin=2pt,aboveskip=0.6em,belowskip=0.6em}
+\lstdefinelanguage{json}{morestring=[b]",literate={:}{{\color{gray}:}}1}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% ---------- sequence-diagram helpers (used by figures/fig_*_seq.tex) ----------
+\newcommand{\slife}[3]{%
+  \node[draw,fill=blue!6,rounded corners=1pt,minimum width=21mm,minimum height=6.5mm,font=\footnotesize\bfseries] at (#1,0) {#2};
+  \draw[gray,dashed] (#1,-0.33) -- (#1,#3);}
+\newcommand{\smsg}[5][]{\draw[-{Stealth[length=2mm]},thick,#1] (#2,#4) -- node[above=-1pt,font=\scriptsize,fill=white,inner sep=1pt]{#5} (#3,#4);}
+\newcommand{\snote}[3]{\node[draw=gray!60,fill=yellow!12,font=\scriptsize,align=left,anchor=west,inner sep=2pt] at (#1,#2) {#3};}
+
+% ---------- screenshot placeholders ----------
+\newcounter{shot}
+\newcommand{\screenshot}[3]{% #1 title, #2 description, #3 caption/label key
+  \refstepcounter{shot}%
+  \begin{figure}[H]\centering
+  \begin{tcolorbox}[width=0.94\textwidth,height=4.6cm,valign=center,halign=center,
+     colback=gray!4,colframe=gray!55,boxrule=0.8pt,arc=2pt,
+     borderline={0.4pt}{3pt}{gray!40,dashed}]
+   {\large\bfseries [SCREENSHOT PLACEHOLDER \theshot: #1]}\\[0.8em]
+   \begin{minipage}{0.85\linewidth}\centering\small\textit{Description:} #2\end{minipage}
+  \end{tcolorbox}
+  \caption{#3}\label{shot:\theshot}
+  \end{figure}}
+
+\newcommand{\shotbox}[3]{\refstepcounter{shot}%
+  \begin{minipage}[t]{0.485\textwidth}\centering
+  \begin{tcolorbox}[width=\linewidth,height=4.6cm,valign=center,halign=center,colback=gray!4,colframe=gray!55,boxrule=0.8pt,arc=2pt]
+   {\small\bfseries [SCREENSHOT PLACEHOLDER \theshot: #1]}\\[0.5em]{\scriptsize\textit{Description:} #2}
+  \end{tcolorbox}
+  \caption{#3}\end{minipage}}
+\newcommand{\screenshotpair}[6]{\begin{figure}[H]\shotbox{#1}{#2}{#3}\hfill\shotbox{#4}{#5}{#6}\end{figure}}
+
+% ---------- misc ----------
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+% =============================================================================
+\begin{titlepage}
+\centering
+\vspace*{8mm}
+{\large\scshape \todo{Institute Name}\par}
+\vspace{2mm}
+{\scshape \todo{Department of Computer Science and Engineering}\par}
+\vspace{2mm}
+{\small Distributed Systems --- Course Project (Project 30, Team 50)\par}
+\vspace{26mm}
+\rule{\linewidth}{1pt}\par\vspace{5mm}
+{\Huge\bfseries Sharded-Docstore\par}
+\vspace{4mm}
+{\LARGE A Distributed Document Database\par}
+\vspace{4mm}
+\rule{\linewidth}{1pt}\par
+\vspace{8mm}
+{\large Range-sharded, synchronously replicated JSON document store with lease-based failover\\ and live range migration\par}
+\vspace{26mm}
+{\large\bfseries Submitted by\par}
+\vspace{3mm}
+{\large Reddem Bhanu Prakash Reddy \quad \todo{Roll No.}\\[1mm]
+Mule Mohan Venkata Santosh Reddy \quad \todo{Roll No.}\\[1mm]
+Mathamsetty Viswaj \quad \todo{Roll No.}\par}
+\vspace{14mm}
+{\large Under the guidance of \todo{Instructor Name}\par}
+\vfill
+{\large December 2026\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+\tableofcontents
+\listoffigures
+\listoftables
+\cleardoublepage
+\pagenumbering{arabic}
+\thispagestyle{plain}
+
+% =============================================================================
+\chapter{Abstract}
+\label{ch:abstract}
+
+A single database server eventually runs out of storage, memory, or write capacity, and its failure makes the whole dataset unavailable. Distributed document databases address both problems by partitioning data across machines and keeping redundant copies of each partition. Doing so correctly is hard: the system must route requests to the right partition, keep replicas consistent, replace failed nodes without losing acknowledged writes, prevent two nodes from acting as leader at the same time, and rebalance data while serving traffic.
+
+This report presents \textbf{Sharded-Docstore}, a distributed JSON document database inspired by the sharded-cluster design of MongoDB, implemented in Python~3.11 with \texttt{asyncio}, FastAPI and HTTPX. Documents are keyed by a 63-bit integer \texttt{doc\_\allowbreak{}id} and partitioned by \emph{key range} across shards. Each shard consists of a \emph{primary} and a \emph{follower}; every write is appended and \texttt{fsync}ed to the write-ahead log (WAL) of both before it is acknowledged. A stateless \emph{router} hides the partitioning from clients and executes filtered queries by scatter-gather. A \emph{coordinator} owns the persistent shard map, grants time-bounded primary \emph{leases} in response to heartbeats, detects failed primaries, promotes followers under a new \emph{term}, and drives \emph{live range migration} between shards. Split-brain is prevented by combining leases (for read freshness) with term and ownership-epoch fencing tokens (for write safety). Writes are idempotent through client-supplied request identifiers. Nodes recover from snapshots plus WAL replay with CRC32 checks, and a former primary that rejoins discards any unconfirmed log tail before catching up.
+
+The reference deployment uses Docker Compose with eight containers: one router, one coordinator and three shards of two nodes each. The benchmark suite, which runs all components in a single process over in-memory ASGI transports with real disk \texttt{fsync}, measured a median read latency of 0.81\,ms for direct key lookups and 2.6\,ms for scatter-gather queries, a sustained mixed-workload throughput of 70--91 operations per second (bounded by serialized, doubly-\texttt{fsync}ed writes), a write pause of 44.5--65.5\,ms when migrating 500--5\,000 documents with checksum-verified cutover, and a scripted failover path of about 628\,ms of which 600\,ms is the configured detection timeout. The test suite contains unit, integration, crash-injection and security tests covering these mechanisms.
+
+\textbf{Keywords:} distributed databases, range sharding, synchronous replication, write-ahead logging, leases, fencing, failover, scatter-gather, live migration.
+
+% =============================================================================
+\chapter{Introduction}
+\label{ch:intro}
+
+\section{Background}
+Relational and document databases were traditionally deployed on a single server, scaled \emph{vertically} by buying a larger machine. Web-scale applications made this approach untenable: data volume and request rates outgrew any single machine, and a single machine is a single point of failure. Systems such as the Google File System~\cite{gfs}, Bigtable~\cite{bigtable}, and MongoDB~\cite{mongo-sharding} scale \emph{horizontally}: data is split into partitions (\emph{shards}) that are placed on different nodes, and each partition is replicated so that it survives the loss of a node.
+
+Horizontal scaling introduces problems that do not exist on a single machine~\cite{ddia}. Clients must find the node that holds a given record. Replicas must agree on the order of updates. When a node fails, another must take over without losing writes that were already acknowledged, and the failed node must not continue to accept writes if it is merely slow or partitioned rather than dead (\emph{split-brain}). Finally, data distribution must be adjustable while the system remains online.
+
+\section{Motivation}
+Production systems solve these problems with large and complex code bases, which makes it difficult to study the mechanisms in isolation. The motivation of this project is to build a compact but complete distributed document store in which each mechanism---routing, replication, durability, failure detection, fencing, recovery and migration---is implemented explicitly, can be read in a few hundred lines of code, and is exercised by fault-injection tests.
+
+\section{Problem Statement}
+Design and implement a distributed document database that:
+\begin{enumerate}
+  \item stores JSON documents and supports insert, read, full-replace update, delete, and filtered queries with sorting and pagination;
+  \item partitions documents across multiple shards and routes each request to the correct shard transparently;
+  \item keeps two durable replicas of each shard so that no acknowledged write is lost when a single node crashes;
+  \item detects a failed primary and promotes its follower automatically, without allowing two primaries to accept writes for the same data;
+  \item moves key ranges between shards while the cluster remains online; and
+  \item is evaluated experimentally for latency, throughput, failover time and migration pause time.
+\end{enumerate}
+
+\section{Objectives}
+\begin{itemize}
+  \item Implement a durable per-node storage engine with a checksummed WAL, snapshots and safe log compaction.
+  \item Implement range-based sharding with a versioned shard map and a stateless router.
+  \item Implement synchronous primary--follower replication with a precisely defined commit point and idempotent retries.
+  \item Implement lease-based leadership, heartbeats, failure detection, and term/epoch fencing.
+  \item Implement automatic failover, old-primary rejoin with log reconciliation, and live range migration with checksum verification.
+  \item Secure client, operator and inter-node communication.
+  \item Validate the design with unit, integration, fault-injection and security tests, and quantify its performance.
+\end{itemize}
+
+\section{Scope}
+\textbf{In scope:} single-document atomic operations; three shards with replication factor two in the reference deployment; a single coordinator; fail-stop crashes of one node at a time; deployment on one host using Docker Compose (or as local processes).
+
+\textbf{Out of scope:} multi-document transactions; secondary indexes; automatic shard addition and load-based rebalancing; replication factors other than two; a replicated (highly available) coordinator; TLS; and deployment across multiple physical machines, which has not been demonstrated. These are discussed in \cref{ch:limits}.
+
+\section{Report Organisation}
+\Cref{ch:background} introduces the underlying concepts. \Cref{ch:arch} describes the architecture and \cref{ch:impl} the implementation of each component. \Cref{ch:workflows} walks through the main request workflows. \Cref{ch:eval} presents the experimental evaluation and \cref{ch:testing} the test suite. \Cref{ch:limits} discusses limitations and \cref{ch:conclusion} concludes. The appendices give setup instructions, configuration and the API reference.
+
+% =============================================================================
+\chapter{Background and Related Concepts}
+\label{ch:background}
+
+This chapter summarises the concepts the system is built on; each paragraph notes (\emph{here}) how the concept appears in Sharded-Docstore. Implementation details follow in \cref{ch:impl}.
+
+\paragraph{Distributed databases.} A distributed database stores data on several networked nodes while presenting one logical database. \emph{Partitioning} increases capacity; \emph{replication} increases fault tolerance. Under network partitions a system must choose between consistency and availability~\cite{cap,ddia}. \emph{Here:} three shards, two replicas each; when durability on both replicas cannot be guaranteed, writes are rejected (consistency over write availability).
+
+\paragraph{Horizontal sharding and range partitioning.} Sharding splits a collection by documents according to a \emph{shard key}; requests that specify the key go to one shard, others to all~\cite{mongo-sharding}. Range partitioning assigns contiguous, non-overlapping key intervals to shards, which keeps key-range queries local and lets ranges be moved by editing boundaries, at the risk of hot spots for sequential keys~\cite{bigtable}. \emph{Here:} the shard key is \texttt{doc\_id}; $[0,2^{63})$ is split into three equal half-open intervals, validated for full coverage without gaps or overlaps.
+
+\paragraph{Primary--follower and synchronous replication.} A primary orders all writes and ships them as a log that followers apply in the same order~\cite{vr}. With \emph{synchronous} replication the primary acknowledges only after the follower confirms, so acknowledged writes survive the primary's loss at the cost of latency and of blocking writes when the follower is unavailable~\cite{ddia}. \emph{Here:} one primary and one follower per shard; the \emph{commit point} is the follower's \texttt{fsync} of the record.
+
+\paragraph{Write-ahead logging, snapshots and recovery.} A WAL records each modification on stable storage before it is applied; replay after a crash restores all acknowledged changes~\cite{aries}. Checksums detect corruption and a torn final record is discarded. Snapshots store the full state at a log position so that recovery replays only later records and older records can be compacted~\cite{raft}. \emph{Here:} a JSON-lines WAL with CRC32 and strictly consecutive sequence numbers, \texttt{fsync} on every append, atomic snapshots every 1\,000 operations or 60\,s, and guarded compaction.
+
+\paragraph{Heartbeats, failure detection and leases.} A crashed node cannot be distinguished with certainty from a slow one, so nodes send periodic heartbeats and a node silent beyond a timeout is suspected failed~\cite{ddia}. A \emph{lease} is a time-bounded grant of authority: once it expires the grantor may safely give authority to someone else, even without contacting the old holder~\cite{leases}. Leases assume bounded clock drift; monotonic clocks avoid wall-clock jumps. \emph{Here:} primaries heartbeat every $H$; a primary silent for $D$ is declared failed; leases last $L$, and a write needs more than $T+M$ of remaining lease.
+
+\paragraph{Terms, epochs, split-brain and fencing.} A \emph{term} counts leadership changes; nodes reject messages from older terms~\cite{raft,vr}. Leases alone cannot prevent split-brain, because a paused process may act after its lease expired; \emph{fencing tokens} that receivers check close this gap~\cite{kleppmann-fencing}. \emph{Here:} a durable per-shard term (incremented on promotion) is checked by the follower on every replication request, and a per-range ownership epoch (incremented on failover and migration) must match exactly on every routed write. The coordinator promotes only after the old lease has expired plus a margin $M$.
+
+\paragraph{Scatter-gather queries.} A query not resolved by the shard key is sent to all relevant shards; each returns its top $skip+limit$ matches and a merger re-sorts and paginates~\cite{mongo-sharding}. Latency follows the slowest shard~\cite{tail}. \emph{Here:} the router fans out in parallel, prunes shards using \texttt{doc\_id} constraints and merges sorted streams with a heap.
+
+\paragraph{Idempotency.} After a timeout a client cannot know whether its request executed; safe retries need the server to recognise duplicates by a client-supplied identifier~\cite{ddia}. \emph{Here:} each write carries a \texttt{request\_id}; a retry returns the stored outcome and reuse for a different write is rejected.
+
+\paragraph{Live range migration.} Moving a range online requires copying a snapshot while writes continue, replaying concurrent writes, briefly pausing writes, and switching ownership atomically, similar to MongoDB chunk migration~\cite{mongo-balancer}. \emph{Here:} \texttt{SNAPSHOT\_COPY} $\rightarrow$ \texttt{CATCHUP} $\rightarrow$ \texttt{PAUSE} $\rightarrow$ \texttt{FINAL\_CATCHUP} $\rightarrow$ \texttt{VERIFY} $\rightarrow$ \texttt{CUTOVER} $\rightarrow$ \texttt{CLEANUP} $\rightarrow$ \texttt{DONE}, with SHA-256 checksum verification before the map is switched.
+
+\paragraph{Relation to existing systems.} Sharded-Docstore is \emph{not} an implementation of GFS or MongoDB. It borrows MongoDB's structure (router, configuration authority, replicated shards, range migration), the lease idea used by GFS and Chubby for primary authority~\cite{gfs,chubby}, and term-based fencing and log matching similar to Raft and Viewstamped Replication~\cite{raft,vr}. Unlike Raft or MongoDB replica sets, it uses no replica quorum: with two replicas per shard, leadership is decided by the single coordinator.
+
+\chapter{System Architecture and Design}
+\label{ch:arch}
+
+\section{Overall Architecture}
+Sharded-Docstore consists of three kinds of processes (\cref{fig:arch}), all implemented as FastAPI applications served by Uvicorn and communicating over HTTP with JSON bodies:
+
+\begin{itemize}
+  \item the \textbf{router} (\texttt{docstore.router}), the only component clients talk to;
+  \item the \textbf{coordinator} (\texttt{docstore.coordinator}), the authority for cluster topology and leadership;
+  \item \textbf{shard nodes} (\texttt{docstore.shard}), which store documents and act as primary or follower of one shard.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.9\textwidth}{!}{\input{figures/fig_architecture.tex}}
+\caption{Overall architecture of the reference deployment: one router, one coordinator and three shards, each with a primary and a follower (eight containers).}
+\label{fig:arch}
+\end{figure}
+
+The code base is organised into the packages listed in \cref{tab:packages}.
+
+\begin{table}[H]
+\centering\small
+\caption{Source packages under \texttt{src/docstore/} and their size.}
+\label{tab:packages}
+\begin{tabularx}{\textwidth}{l L r}
+\toprule
+Package & Responsibility & Lines \\
+\midrule
+\texttt{common/\allowbreak{}} & settings and validation, data models, error types, authentication, HTTP helpers, logging & 1\,450\\
+\texttt{storage/\allowbreak{}} & WAL (\texttt{wal.py}), snapshots, in-memory engine and dedup table, WAL compaction & 1\,025\\
+\texttt{query/\allowbreak{}} & filter validator, evaluator, total-order sorter, shard-key detection & 582\\
+\texttt{shard/\allowbreak{}} & shard node: writes, replication, recovery, promotion, rejoin, migration endpoints & 3\,913\\
+\texttt{coordinator/\allowbreak{}} & shard map, terms, leases, failure detection, failover, migration manager & 2\,844\\
+\texttt{router/\allowbreak{}} & client API, routing and retries, scatter-gather, shard-map cache & 1\,344\\
+\texttt{client/\allowbreak{}} & synchronous and asynchronous Python SDK and the \texttt{docstore} CLI & 1\,007\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Router}
+The router is \emph{stateless} apart from a cached copy of the shard map. For each request it authenticates the client API key, enforces size limits (1\,MB per document, 2\,MB per body) and a limit of 1\,000 concurrent requests, finds the shard that owns the \texttt{doc\_\allowbreak{}id}, and forwards the request to that shard's primary (or follower, for follower reads). It attaches the routing entry's \texttt{ownership\_\allowbreak{}epoch} to every write. If a shard indicates that the router's map is stale (\texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE}, \texttt{STALE\_\allowbreak{}EPOCH}, \texttt{NOT\_\allowbreak{}PRIMARY}, \texttt{LEASE\_\allowbreak{}EXPIRED}), the router reloads the map and retries once with the same \texttt{request\_\allowbreak{}id}; for \texttt{RANGE\_\allowbreak{}PAUSED} during migration it retries up to eight times with exponential backoff. Because it is stateless, more router instances could be added, although the reference deployment runs one.
+
+\section{Coordinator}
+The coordinator holds the authoritative cluster metadata and persists it to disk:
+\begin{itemize}
+  \item the \textbf{shard map}: a list of entries (range, shard id, primary address, follower address, ownership epoch) with a global \texttt{map\_\allowbreak{}version};
+  \item the durable \textbf{shard terms} (\texttt{TERMS\_\allowbreak{}PATH});
+  \item node registrations and active \textbf{leases};
+  \item the set of shards known to hold data (\texttt{initialized\_\allowbreak{}shards.json}), so an empty node is never made primary of such a shard;
+  \item \textbf{failover intents} (\texttt{failover\_\allowbreak{}intents.json}) and \textbf{migration records}, so that interrupted operations can be resumed or cleanly aborted after a coordinator restart.
+\end{itemize}
+A background health monitor runs every $H$ seconds and triggers failover when needed. Operators interact with it through the admin API (\texttt{/\allowbreak{}admin/\allowbreak{}status}, \texttt{/\allowbreak{}admin/\allowbreak{}migrate}, \texttt{/\allowbreak{}admin/\allowbreak{}failover/\allowbreak{}\{shard\}}, \texttt{/\allowbreak{}shardmap}).
+
+\section{Shard Nodes: Primary and Follower Roles}
+Every shard node runs the same code; its role is part of its durable state.
+\begin{description}
+  \item[Primary] Accepts writes for the ranges it owns, provided it holds a valid lease and its follower is in the \texttt{SYNCED} state. It orders writes with sequence numbers, appends them to its WAL, replicates them synchronously, and serves primary reads and shard-local query evaluation. It sends heartbeats to the coordinator.
+  \item[Follower] Accepts only replication traffic from a primary of the same shard with a term at least its own, applies entries strictly in sequence order, and serves follower reads tagged with their replication lag. It registers with the coordinator but does not send periodic heartbeats; it becomes primary only when the coordinator promotes it.
+\end{description}
+A node that restarts with existing data always comes back as a follower; it never resumes primary authority on its own.
+
+\section{Shard Map}
+\Cref{fig:sharding} shows the initial map (\texttt{docker/\allowbreak{}shard\_\allowbreak{}map.json}). Each entry also stores \texttt{ownership\_\allowbreak{}epoch} = 1 and \texttt{map\_\allowbreak{}version} = 1. A shard may own several disjoint ranges after migrations; the map is then a list with several entries for the same shard. Every topology change (failover or migration cutover) increments \texttt{map\_\allowbreak{}version}. The coordinator writes the map atomically and appends to a history log; the router re-reads the same file (shared Docker volume) whenever a shard reports stale routing.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/fig_sharding.tex}}
+\caption{Range-based partitioning of the \texttt{doc\_id} key space in the default three-shard map.}
+\label{fig:sharding}
+\end{figure}
+
+\section{Communication Between Components}
+All communication uses HTTP/1.1 with JSON bodies (HTTPX client, FastAPI server). \Cref{tab:channels} summarises the channels and how each is authenticated.
+
+\begin{table}[H]
+\centering\small
+\caption{Communication channels.}
+\label{tab:channels}
+\begin{tabularx}{\textwidth}{l l L l}
+\toprule
+From & To & Purpose & Authentication\\
+\midrule
+Client & Router & document CRUD, queries & \texttt{X-Api-Key}\\
+Operator & Coordinator & status, migration, manual failover & \texttt{X-Admin-Token}\\
+Router & Shard & forwarded data requests, shard queries & API key + HMAC signature\\
+Shard & Coordinator & registration, heartbeats, lease grants & HMAC signature\\
+Primary & Follower & replication, catch-up, snapshot transfer & HMAC signature\\
+Coordinator & Shard & status, promote, fence, migration RPCs & HMAC signature\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Docker-Based Deployment Architecture}
+The reference deployment (\texttt{docker/\allowbreak{}docker-compose.yml}) runs on a single host and consists of exactly:
+\begin{itemize}
+  \item \textbf{one router} (\texttt{docstore-router}, port 8000);
+  \item \textbf{one coordinator} (\texttt{docstore-coordinator}, port 8100);
+  \item \textbf{three logical shards}, each with \textbf{one primary and one follower}, giving \textbf{six storage-node containers} (\texttt{docstore-shard\{0,1,2\}-\{primary,follower\}}, ports 8200--8205);
+\end{itemize}
+for a total of \textbf{eight containers}, all built from the same image (\texttt{python:3.11-slim-bookworm}, non-root user). Each container is limited to 1 CPU and 512\,MB of memory and has an HTTP health check. Each storage node and the coordinator have their own named volume; the coordinator and router share a \texttt{shared\_\allowbreak{}map} volume holding the shard map. Start-up order is enforced with \texttt{depends\_\allowbreak{}on} health conditions: coordinator $\rightarrow$ followers $\rightarrow$ primaries $\rightarrow$ router. Only the router and coordinator ports are published, and only on \texttt{127.0.0.1}; shard nodes are reachable only on the internal bridge network \texttt{docstore\_\allowbreak{}net}. All containers run on one Docker host; the system has not been deployed across multiple physical machines.
+
+\screenshotpair{Docker containers running}{Insert a screenshot of \texttt{docker compose -f docker/docker-compose.yml ps} showing all eight project containers (router, coordinator, and six shard nodes) running and healthy.}{Docker-based deployment of Sharded-Docstore.}{Coordinator cluster status}{Insert a screenshot of \texttt{GET /admin/status} on the coordinator (or \texttt{docstore status}) showing the three shards with their primaries, followers, terms, leases and replica states.}{Coordinator cluster status.}
+
+\section{Key Design Decisions}
+\begin{table}[H]
+\centering\small
+\caption{Main design decisions and their rationale.}
+\label{tab:decisions}
+\begin{tabularx}{\textwidth}{p{38mm} L}
+\toprule
+Decision & Rationale\\
+\midrule
+Range partitioning on \texttt{doc\_\allowbreak{}id} & Supports key-range queries on few shards and makes migration a matter of moving interval boundaries.\\
+Replication factor 2, synchronous & Minimal configuration that survives one node failure without losing acknowledged writes.\\
+Single coordinator decides leadership & With only two replicas a majority vote among replicas is impossible; a central authority with leases keeps the design simple. The cost is that the coordinator is a single point of failure for writes (\cref{ch:limits}).\\
+Reject writes in degraded mode & After failover the new primary has no follower; accepting writes would make durability depend on one disk. Writes resume once the old primary has rejoined.\\
+In-memory engine + WAL & Small datasets fit in memory; durability comes from the WAL and snapshots.\\
+HTTP/JSON for all RPCs & Easy to inspect and debug; adequate for the project's scale.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =============================================================================
+\chapter{Detailed Implementation}
+\label{ch:impl}
+
+\section{Document Storage}
+\textbf{Responsibility.} Hold the documents of one node in memory and provide point lookups, ordered range scans, and an idempotency table.
+
+\textbf{Implementation.} \texttt{StorageEngine} (\texttt{storage/\allowbreak{}engine.py}) keeps documents in a Python \texttt{dict} keyed by \texttt{doc\_\allowbreak{}id} and maintains an ordered index in a \texttt{sortedcontainers.SortedDict}~\cite{sortedcontainers} for range scans. (Some project documents describe this index as a B-tree; it is in fact a sorted container with logarithmic-time lookups, not a B-tree.) It also records, for each document, the sequence number of its last modification. Documents are deep-copied on insert and read so callers cannot mutate stored state. An \texttt{asyncio.Lock} serialises all mutations on a shard.
+
+Documents are JSON objects with a mandatory integer \texttt{doc\_\allowbreak{}id} in $[0, 2^{63}-1]$; the serialised size is limited to 1\,MB. Operations are \emph{insert} (fails with \texttt{DUPLICATE\_\allowbreak{}KEY} if present), \emph{update} (full replacement; fails with \texttt{NOT\_\allowbreak{}FOUND} if absent) and \emph{delete}. All state changes---from client writes, replication, WAL replay or migration---pass through a single idempotent \texttt{apply(entry)} method.
+
+\textbf{Idempotency table.} The engine keeps a table \texttt{request\_\allowbreak{}id} $\rightarrow$ (seq, outcome, result, term, fingerprint, doc\_id), implemented as an insertion-ordered dictionary bounded to 100\,000 entries or 10 minutes, with FIFO eviction. The table is included in snapshots and rebuilt from the WAL on restart.
+
+\section{Shard Assignment and Routing}
+\textbf{Shard map management.} \texttt{ShardMapManager} (\texttt{router/\allowbreak{}shard\_\allowbreak{}map.py}) loads, validates and saves the map. \texttt{validate\_\allowbreak{}shard\_\allowbreak{}map} checks that ranges are well-formed, sorted, contiguous, and cover $[0,2^{63})$. \texttt{get\_\allowbreak{}shard\_\allowbreak{}for\_\allowbreak{}doc\_\allowbreak{}id} finds the owning entry; \texttt{get\_\allowbreak{}shards\_\allowbreak{}for\_\allowbreak{}range} returns entries overlapping a key interval. Saves are atomic and followed by file and directory \texttt{fsync}.
+
+\textbf{Routing algorithm.} The router's \texttt{\_\allowbreak{}forward\_\allowbreak{}request} (\texttt{router/\allowbreak{}app.py}) implements the following logic:
+
+\begin{algorithm}[H]
+\caption{Router request forwarding (simplified)}
+\label{alg:route}
+\begin{algorithmic}[1]
+\For{$attempt \gets 0$ \textbf{to} $1$}
+  \State $e \gets$ \Call{ShardFor}{$doc\_id$} \Comment{reload map once if no entry}
+  \If{request is a write} \State attach $e.ownership\_epoch$ to the body \EndIf
+  \If{follower read requested \textbf{and} $e.follower$ exists}
+     \State try follower; on response with status $<500$ \Return it \Comment{else fall back}
+  \EndIf
+  \State $r \gets$ forward to $e.primary$ \Comment{503 \texttt{SHARD\_UNAVAILABLE} if unreachable twice}
+  \If{$r$ = \texttt{RANGE\_PAUSED} \textbf{and} pause retries $<8$} \State sleep $\min(0.05\cdot1.5^k,0.3)$\,s; reload map; \textbf{continue} \EndIf
+  \If{$attempt=0$ \textbf{and} $r \in$ \{\texttt{OUT\_OF\_RANGE}, \texttt{STALE\_EPOCH}, \texttt{NOT\_PRIMARY}, \texttt{LEASE\_EXPIRED}\}}
+     \State reload map; \textbf{continue}
+  \EndIf
+  \State \Return $r$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+The same \texttt{request\_\allowbreak{}id} is used on every retry, so a retried write is deduplicated at the shard.
+
+\section{CRUD Operations}
+The router exposes \texttt{POST /\allowbreak{}doc}, \texttt{GET /\allowbreak{}doc/\allowbreak{}\{id\}}, \texttt{PUT /\allowbreak{}doc/\allowbreak{}\{id\}} and \texttt{DELETE /\allowbreak{}doc/\allowbreak{}\{id\}} (\cref{app:api}). Reads go to the primary by default; with \texttt{?read\_\allowbreak{}mode=follower} they go to the follower. A primary refuses reads when its lease has expired (\texttt{LEASE\_\allowbreak{}EXPIRED}); every response carries metadata (\texttt{served\_\allowbreak{}by}, \texttt{term}, \texttt{ownership\_\allowbreak{}epoch}, \texttt{applied\_\allowbreak{}seq}, \texttt{replication\_\allowbreak{}lag}).
+
+All writes are executed on the primary by \texttt{\_\allowbreak{}execute\_\allowbreak{}write} (\texttt{shard/\allowbreak{}app.py}), which holds the shard write lock for the entire operation and performs the checks below \emph{before} anything is appended to the WAL, so a rejected write leaves no trace:
+
+\begin{enumerate}
+  \item the node must be primary (\texttt{NOT\_\allowbreak{}PRIMARY});
+  \item remaining lease must exceed $T+M$ (\texttt{LEASE\_\allowbreak{}EXPIRED});
+  \item the key must not be in a range paused for migration (\texttt{RANGE\_\allowbreak{}PAUSED}) and must be owned (\texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE});
+  \item the supplied \texttt{ownership\_\allowbreak{}epoch} must \emph{equal} the node's epoch for the key (\texttt{STALE\_\allowbreak{}EPOCH}); in cluster mode the token is mandatory;
+  \item earlier writes with an unknown replication outcome must be reconciled first;
+  \item a duplicate \texttt{request\_\allowbreak{}id} returns the stored outcome; reuse with a different write fingerprint is rejected (\texttt{REQUEST\_\allowbreak{}ID\_\allowbreak{}REUSED});
+  \item the follower must be \texttt{SYNCED} (\texttt{REPLICATION\_\allowbreak{}UNAVAILABLE});
+  \item insert/update/delete preconditions (\texttt{DUPLICATE\_\allowbreak{}KEY}, \texttt{NOT\_\allowbreak{}FOUND}).
+\end{enumerate}
+
+Every write ends in one of three outcomes (\cref{tab:outcomes}).
+
+\begin{table}[H]
+\centering\small
+\caption{Write outcomes.}
+\label{tab:outcomes}
+\begin{tabularx}{\textwidth}{l l L}
+\toprule
+Outcome & HTTP & Meaning\\
+\midrule
+\texttt{COMMITTED} & 201 / 200 & Durable on both replicas and applied.\\
+Rejected & 4xx / 503 & Failed a check before the WAL append; nothing was written; safe to retry or correct.\\
+\texttt{OUTCOME\_\allowbreak{}UNKNOWN} & 202 & On the primary's WAL, but the follower did not confirm within $T$. Retrying with the same \texttt{request\_\allowbreak{}id} resolves it; meanwhile other writes on the shard are refused.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\screenshotpair{Successful document insertion}{Insert a screenshot of a \texttt{POST /doc} request (curl or \texttt{docstore insert}) and the \texttt{201} response with \texttt{"outcome": "COMMITTED"}, the assigned \texttt{seq} and the response metadata.}{Successful document insertion through the router.}{Successful document retrieval}{Insert a screenshot of \texttt{GET /doc/\{doc\_id\}} returning the inserted document with \texttt{served\_by: "primary"}.}{Document retrieval from the shard primary.}
+
+\screenshotpair{Follower replica read}{Insert a screenshot of \texttt{GET /doc/\{doc\_id\}?read\_mode=follower} showing \texttt{served\_by: "follower"} and the \texttt{replication\_lag} field.}{Follower read with replication-lag metadata.}{Update and delete operations}{Insert a screenshot showing a \texttt{PUT /doc/\{doc\_id\}} full-replace update followed by \texttt{DELETE /doc/\{doc\_id\}}, both returning \texttt{COMMITTED}, and a subsequent \texttt{GET} returning \texttt{404 NOT\_FOUND}.}{Update and delete operations.}
+
+\section{Primary--Follower Replication}
+After appending a write to its own WAL, the primary calls \texttt{\_\allowbreak{}replicate\_\allowbreak{}to\_\allowbreak{}follower}, which sends \texttt{POST /\allowbreak{}internal/\allowbreak{}replicate} with (shard id, term, seq, op, doc\_id, request\_id, payload) and waits at most $T$ (\texttt{REPLICATION\_\allowbreak{}TIMEOUT\_\allowbreak{}S}). The follower's handler:
+
+\begin{algorithm}[H]
+\caption{Follower handling of \texttt{/internal/replicate}}
+\label{alg:replicate}
+\begin{algorithmic}[1]
+\If{node is primary} \State \Return 409 \texttt{NOT\_FOLLOWER} \EndIf
+\If{$term < local\_term$} \State \Return 409 \texttt{STALE\_TERM} \Comment{fences a deposed primary}\EndIf
+\State $local\_term \gets \max(local\_term, term)$
+\If{$seq = wal.next\_seq$}
+   \State append record to WAL and \texttt{fsync}; apply to engine; persist commit metadata; store dedup entry
+   \State \Return \{status: ok, seq\}
+\ElsIf{$seq \le wal.last\_seq$}
+   \If{stored entry at $seq$ has identical SHA-256 identity} \State \Return ok \Comment{duplicate delivery}
+   \Else \State \Return conflict \EndIf
+\Else \State \Return gap \Comment{primary must resync the follower}
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+On success the primary records \texttt{follower\_\allowbreak{}acked\_\allowbreak{}seq} and \texttt{committed\_\allowbreak{}seq}, applies the write to its engine, stores the dedup record and, after a final lease check, answers \texttt{COMMITTED}. If replication fails or times out, the write is marked \emph{pending} and \texttt{OUTCOME\_\allowbreak{}UNKNOWN} is returned. A pending write is later resolved by asking the follower (\texttt{/\allowbreak{}internal/\allowbreak{}check-op}) whether it holds that exact entry; until then, no other write can be accepted on the shard, so the logs cannot diverge silently. \Cref{fig:replication} summarises the per-shard replication state.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.8\textwidth}{!}{\input{figures/fig_replication.tex}}
+\caption{Primary--follower replication and the commit point.}
+\label{fig:replication}
+\end{figure}
+
+\section{WAL Implementation}
+The WAL (\texttt{storage/\allowbreak{}wal.py}) is a file of newline-terminated JSON records:
+\begin{lstlisting}[language=json]
+{"seq":42,"term":2,"op":"update","doc_id":100,"request_id":"9b1c...",
+ "payload":{"doc_id":100,"title":"..."},"entry_id":"<sha256>","crc32":2876543210}
+\end{lstlisting}
+\begin{itemize}
+  \item \textbf{Identity.} \texttt{entry\_\allowbreak{}id} is the SHA-256 of the canonical JSON of (term, seq, op, doc\_id, request\_id, payload) with sorted keys. It is used to compare entries across nodes during duplicate detection and divergence detection.
+  \item \textbf{Integrity.} \texttt{crc32} covers the canonical serialisation of all other fields.
+  \item \textbf{Continuity.} \texttt{append} rejects any sequence number other than the next one (except for the first record in an empty WAL whose history lives in a snapshot). Replay fails closed on duplicates, gaps, or a gap between the snapshot and the first retained record.
+  \item \textbf{Durability.} Each append writes, flushes and calls \texttt{os.fsync} before returning.
+  \item \textbf{Fail-stop on I/O errors.} If a write, flush or \texttt{fsync} raises, the WAL instance marks itself failed and refuses further appends, because the record may or may not be on disk. The node then stops serving (\texttt{NODE\_\allowbreak{}NOT\_\allowbreak{}READY}), stops heartbeating and loses its lease, so the coordinator fails over. This avoids reusing a sequence number whose fate is unknown.
+  \item \textbf{Truncation.} \texttt{truncate\_\allowbreak{}after(seq)} removes records after a given position (used in rejoin), and \texttt{reset(next\_\allowbreak{}seq)} clears the log after a snapshot install.
+\end{itemize}
+
+\section{Snapshot Creation and Recovery}
+\textbf{Snapshots.} \texttt{SnapshotManager.save} writes a JSON snapshot containing the documents, \texttt{last\_\allowbreak{}applied\_\allowbreak{}seq}, term, ownership epochs and the dedup table. It writes to a temporary file, \texttt{fsync}s it, atomically renames it over the old snapshot, and \texttt{fsync}s the directory so that the rename itself is durable. Snapshots are taken every \texttt{SNAPSHOT\_\allowbreak{}EVERY\_\allowbreak{}N\_\allowbreak{}OPS} (1\,000) operations or \texttt{SNAPSHOT\_\allowbreak{}EVERY\_\allowbreak{}S} (60\,s), and on shutdown.
+
+\textbf{Compaction.} After a periodic snapshot, \texttt{snapshot\_\allowbreak{}and\_\allowbreak{}compact} reads the snapshot back to verify it and then removes old WAL records, but never during a migration write-pause, never beyond \texttt{committed\_\allowbreak{}seq}, never beyond what the follower has acknowledged (unless it is more than 50\,000 entries behind, in which case it will be resynchronised from a snapshot), never beyond an active migration's cursor, and always keeping the most recent 1\,000 records.
+
+\textbf{Recovery.} On start-up a node executes the procedure in \cref{fig:walrec}: load the snapshot, replay the WAL after the snapshot's sequence number, truncate an incomplete final line, and refuse to start on a CRC mismatch or a sequence gap. The in-memory index and dedup table are rebuilt. A node that had local data registers as a follower.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.5\textwidth}{!}{\input{figures/fig_wal_recovery.tex}}
+\caption{Node recovery from snapshot and WAL.}
+\label{fig:walrec}
+\end{figure}
+
+\section{Distributed Query Execution}\label{sec:query-impl}
+\textbf{Query language.} Filters support equality, \texttt{\$eq}, \texttt{\$gt}, \texttt{\$gte}, \texttt{\$lt}, \texttt{\$lte}, \texttt{\$in}, \texttt{\$and} and \texttt{\$or}, on top-level or dotted fields, together with \texttt{sort\_\allowbreak{}field}, \texttt{sort\_\allowbreak{}dir}, \texttt{skip} and \texttt{limit}. \texttt{validate\_\allowbreak{}query\_\allowbreak{}filter} enforces a maximum depth of 5, 50 clauses, 1\,000 items per \texttt{\$in}, and 10\,000 values in total; it rejects unknown operators and non-finite numbers. The evaluator (\texttt{query/\allowbreak{}evaluator.py}) is a recursive interpreter with type-safe comparison (booleans never equal numbers). The sorter defines a total order across types so that documents with missing or differently typed fields sort deterministically, with ties broken by \texttt{doc\_\allowbreak{}id}.
+
+\textbf{Shard pruning.} \texttt{detect\_\allowbreak{}shard\_\allowbreak{}key\_\allowbreak{}constraint} classifies the filter's constraint on \texttt{doc\_\allowbreak{}id} as \emph{exact}, \emph{in}, \emph{range} or none. An exact match targets one shard, an \texttt{\$in} list targets the shards owning its values, a range targets overlapping shards, and otherwise all shards are queried. Targets are grouped so each shard receives one request listing all its relevant ranges.
+
+\textbf{Shard-side execution.} Each shard restricts candidates to the requested ranges (refusing with \texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE} if it does not own all of them, which signals a stale router map), uses the shard-key constraint for point lookups or range scans, evaluates the filter, sorts, and returns the first $skip+limit$ matches with the exact match count.
+
+\textbf{Merging.} The router issues the shard requests in parallel with \texttt{asyncio.gather}, merges the sorted lists with \texttt{heapq.merge}, de-duplicates by \texttt{doc\_\allowbreak{}id}, applies the global skip and limit, and sums the counts into \texttt{total}. A failing shard causes one map reload and retry, after which the query fails with \texttt{503 SHARD\_\allowbreak{}UNAVAILABLE} rather than returning a silently partial result. Router-side memory is bounded by a 32\,MB response budget.
+
+\textbf{Cost.} For $S$ targeted shards and page size $k = skip+limit$, the router transfers at most $S\cdot k$ documents and merges them in $O(Sk \log S)$ time. Each shard performs a scan of its candidate set, $O(n_i)$ for unconstrained filters (there are no secondary indexes) and $O(\log n_i + m_i)$ for \texttt{doc\_\allowbreak{}id} ranges with $m_i$ matching keys.
+
+\screenshot{Distributed query execution}{Insert a screenshot of \texttt{POST /query} with a non-key filter (e.g.\ \texttt{\{"rating": \{"\$gte": 4\}\}}), sorting and a limit, showing documents from several shards merged in order and the \texttt{total} count.}{Scatter-gather query across shards.}
+
+\section{Heartbeat Mechanism}
+Each shard node runs a background task (\texttt{\_\allowbreak{}heartbeat\_\allowbreak{}sender}). At start-up it registers immediately with \texttt{POST /\allowbreak{}register}, reporting node id, shard id, address, requested role and whether it started with no data. After that, \emph{primaries} send \texttt{POST /\allowbreak{}heartbeat} every $H$ seconds with their term, \texttt{last\_\allowbreak{}applied\_\allowbreak{}seq}, \texttt{follower\_\allowbreak{}acked\_\allowbreak{}seq} and follower state. Followers only register. A node whose WAL has failed, or which failed recovery, stops heartbeating so that it does not appear healthy.
+
+On the coordinator, \texttt{handle\_\allowbreak{}heartbeat} enforces three fences before renewing a lease: the heartbeat term must equal the shard's durable term exactly (an older or unknown future term yields \texttt{STALE\_\allowbreak{}TERM}, upon which the primary steps down); the node must be registered; and it must belong to the shard it claims. The coordinator also records the follower state reported by the primary, which it later uses to refuse promoting an unsynced follower.
+
+\section{Lease Management}
+\textbf{Timing parameters.} Five parameters govern safety (\cref{tab:timing}). The settings class refuses to start unless
+\begin{equation}
+  H < L < D \qquad\text{and}\qquad T + M < L - H .
+  \label{eq:timing}
+\end{equation}
+The first condition ensures a primary renews its lease several times per lease period and that failure is declared only after a lease would have lapsed. The second ensures that a write which starts with more than $T+M$ remaining lease can complete replication (bounded by $T$) and still finish with margin $M$ before expiry, even if the most recent renewal was up to $H$ ago.
+
+\begin{table}[H]
+\centering\small
+\caption{Timing parameters (defaults from \texttt{common/config.py}).}
+\label{tab:timing}
+\begin{tabular}{l l r l}
+\toprule
+Symbol & Variable & Default & Meaning\\
+\midrule
+$H$ & \texttt{HEARTBEAT\_\allowbreak{}INTERVAL\_\allowbreak{}S} & 1.0\,s & heartbeat / renewal period\\
+$L$ & \texttt{LEASE\_\allowbreak{}DURATION\_\allowbreak{}S} & 3.0\,s & lease length\\
+$D$ & \texttt{FAILURE\_\allowbreak{}TIMEOUT\_\allowbreak{}S} & 5.0\,s & silence before a primary is declared failed\\
+$M$ & \texttt{SAFETY\_\allowbreak{}MARGIN\_\allowbreak{}S} & 0.5\,s & margin after lease expiry / before writing\\
+$T$ & \texttt{REPLICATION\_\allowbreak{}TIMEOUT\_\allowbreak{}S} & 1.0\,s & follower acknowledgement timeout\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Lease-only authority.} A node starts with no lease and becomes writable only after the coordinator grants one. The node computes its expiry from its own monotonic clock, measured from the time the heartbeat was \emph{sent} (never from when the reply arrived), and caps the duration at its own configured $L$, so neither network delay nor a coordinator clock jump can extend the lease beyond what the coordinator intended. During a failover the coordinator refuses to renew the shard's lease (\texttt{503 FAILOVER\_\allowbreak{}IN\_\allowbreak{}PROGRESS}).
+
+\section{Failover and Recovery}
+The coordinator's health monitor calls \texttt{check\_\allowbreak{}and\_\allowbreak{}trigger\_\allowbreak{}failover} every $H$ seconds. A shard is failed over when (a) its registered primary has been silent for at least $D$, or (b) it has no registered primary and there is positive evidence of that---the incumbent restarted and re-registered as a follower, or another node of the shard is alive but no primary has registered within $D$ of coordinator start. Different shards fail over concurrently. \texttt{trigger\_\allowbreak{}failover} then executes:
+
+\begin{algorithm}[H]
+\caption{Coordinator failover of shard $s$ (\texttt{trigger\_failover}, simplified)}
+\label{alg:failover}
+\begin{algorithmic}[1]
+\If{failover of $s$ already in progress} \Return \EndIf
+\If{\textbf{not} forced \textbf{and} follower last reported as not \texttt{SYNCED}} \Return refuse \Comment{could lose writes}\EndIf
+\State query candidate's \texttt{/internal/status}; refuse if behind the last reported primary seq
+\State wait until $lease.expires\_at + M$ \Comment{old primary has stopped reading and writing}
+\State acquire topology lock of $s$ \Comment{serialises with migration cutover}
+\State re-check that the map still names the failed primary
+\State durably write failover intent (new primary, old primary, target term)
+\State $term_s \gets term_s + 1$; $epoch_r \gets epoch_r + 1$ for every range $r$ of $s$; persist map (\texttt{map\_version}+1)
+\State send \texttt{/internal/promote}(term, ranges, epochs, fresh lease) to the candidate
+\If{confirmed} record new primary; delete intent \Else{} keep intent and retry from the health monitor \EndIf
+\end{algorithmic}
+\end{algorithm}
+
+The promoted node persists its new term, role and ranges \emph{before} acting as primary, and refuses a promotion without a valid lease grant. It then operates in \textbf{degraded mode}: it serves reads, but rejects writes with \texttt{503 REPLICATION\_\allowbreak{}UNAVAILABLE} until a follower has rejoined and reached \texttt{SYNCED}. If the coordinator crashes mid-failover, on restart an intent whose map change was committed is resumed (after a quarantine of $L+M$), and an intent whose map change never happened is discarded.
+
+\textbf{Why this is safe.} A deposed primary that is still running can neither commit writes---its follower now has a higher term and rejects its replication requests---nor serve stale primary reads---its lease expired before the new primary was created. Routed writes carrying the old ownership epoch are rejected everywhere.
+
+\screenshotpair{Primary failure detection}{Insert a screenshot showing a primary being stopped (e.g.\ \texttt{docker stop docstore-shard0-primary}) and the coordinator log line ``Primary failure detected on shard shard0 \dots''.}{Detection of a failed primary by the coordinator.}{Follower promotion}{Insert a screenshot of \texttt{/admin/status} after failover showing the former follower as primary with an incremented term, and a write returning \texttt{503 REPLICATION\_UNAVAILABLE} while the shard is degraded.}{Follower promoted to primary under a new term.}
+
+\section{Old-Primary Rejoining and WAL Reconciliation}
+When the failed primary restarts, it recovers from disk and comes back as a follower. Its WAL may contain a \emph{divergent tail}: entries it appended but that never reached the follower and were therefore never committed. \texttt{resync\_\allowbreak{}with\_\allowbreak{}primary} reconciles it:
+\begin{enumerate}
+  \item The node sends its retained WAL entries and its \texttt{base\_\allowbreak{}seq} (history covered only by its snapshot) to the new primary via \texttt{/\allowbreak{}internal/\allowbreak{}divergence}.
+  \item The primary finds the \emph{divergence point}: the highest contiguous sequence number at which both logs hold the identical entry, compared by full identity, not merely by (term, seq).
+  \item The node truncates its WAL after the divergence point and rebuilds its engine and dedup table from snapshot plus truncated WAL.
+  \item It fetches the missing entries from \texttt{/\allowbreak{}internal/\allowbreak{}catchup}, or the full state from \texttt{/\allowbreak{}internal/\allowbreak{}snapshot} if the primary has already compacted the needed entries.
+  \item It calls \texttt{/\allowbreak{}internal/\allowbreak{}rejoin/\allowbreak{}complete}; the primary marks it \texttt{SYNCED} and writes resume.
+\end{enumerate}
+Any truncated write was never acknowledged as committed (it lacked the follower's \texttt{fsync}); a client that received \texttt{OUTCOME\_\allowbreak{}UNKNOWN} for it can retry with the same \texttt{request\_\allowbreak{}id} and the write will be executed once on the new primary.
+
+\screenshot{Recovery after old-primary restart}{Insert a screenshot showing the old primary restarted (\texttt{docker start docstore-shard0-primary}), its log lines for divergence detection / catch-up, and \texttt{/admin/status} showing it as a \texttt{SYNCED} follower with writes succeeding again.}{Old primary rejoins as follower and the shard leaves degraded mode.}
+
+\section{Live Range Migration}
+An operator starts a migration with \texttt{POST /\allowbreak{}admin/\allowbreak{}migrate} \{from\_shard, to\_shard, range\}. The coordinator's \texttt{MigrationManager} (\texttt{coordinator/\allowbreak{}migration.py}) persists a migration record and executes the state machine in \cref{fig:migration}:
+
+\begin{enumerate}
+  \item \textbf{SNAPSHOT\_COPY.} The source serves the range in pages (500 documents, also bounded by bytes) via a \texttt{doc\_\allowbreak{}id} cursor; the coordinator forwards them to the destination in batches bounded by count (200) and size. Copied data is staged and invisible to queries on the destination. The copy is ``fuzzy'' because writes continue, which is safe because the next phase replays every operation after the first page's sequence number.
+  \item \textbf{CATCHUP.} The coordinator repeatedly fetches source WAL entries for the range after its cursor (\texttt{/\allowbreak{}internal/\allowbreak{}migration/\allowbreak{}oplog}) and applies them to the destination, until the remaining lag is at most two entries or \texttt{MIGRATION\_\allowbreak{}CATCHUP\_\allowbreak{}MAX\_\allowbreak{}DURATION\_\allowbreak{}S} (60\,s) elapses. While a migration is active, the source pins its WAL so compaction cannot remove entries still needed.
+  \item \textbf{PAUSE.} The source pauses writes to the range; clients receive \texttt{RANGE\_\allowbreak{}PAUSED}, which the router retries with backoff. Reads continue.
+  \item \textbf{FINAL\_CATCHUP.} Remaining entries are applied (limit 30\,s).
+  \item \textbf{VERIFY.} Under the topology locks of both shards, the coordinator re-checks that both primaries and terms are unchanged and compares the SHA-256 checksum of the range (canonical JSON of documents sorted by \texttt{doc\_\allowbreak{}id}) on source and destination.
+  \item \textbf{CUTOVER (commit point).} The coordinator increments the range's ownership epoch and \texttt{map\_\allowbreak{}version} and durably persists the map. If the map update raises, the coordinator re-reads the persisted map to decide whether to roll forward or abort.
+  \item \textbf{CLEANUP.} The source releases the range (so stale routers get \texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE}), the destination primary and follower take ownership, and the source purges its copy and unpauses.
+  \item \textbf{DONE.}
+\end{enumerate}
+
+Failures before cutover lead to \texttt{ABORTING} (source unpaused, destination staging purged), which is retried until confirmed and then becomes \texttt{ABORTED}. After cutover the migration only rolls forward; the health monitor retries \texttt{CUTOVER}, \texttt{CLEANUP} and \texttt{ABORTING} records. Committed idempotency records for the range travel with the data, so a client retrying after cutover receives its original result.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/fig_migration.tex}}
+\caption{Live range migration state machine.}
+\label{fig:migration}
+\end{figure}
+
+\screenshot{Successful range migration}{Insert a screenshot of \texttt{POST /admin/migrate} (or \texttt{docstore migrate}) followed by \texttt{GET /admin/migrate/\{id\}} showing state \texttt{DONE}, \texttt{docs\_copied}, \texttt{pause\_duration\_s}, and the updated shard map with the incremented \texttt{map\_version}.}{Live range migration completed with checksum verification.}
+
+\section{Authentication and Security}
+\begin{itemize}
+  \item \textbf{Client API key} (\texttt{X-Api-Key}, $\ge$16 characters) on all router data routes, and also checked by shard nodes on their data routes, so a directly reached shard port is not open.
+  \item \textbf{Admin token} (\texttt{X-Admin-Token}, $\ge$32 characters) on coordinator operator endpoints.
+  \item \textbf{HMAC-SHA256 request signatures} (\texttt{X-Cluster-Signature}) on all inter-node calls, keyed by \texttt{CLUSTER\_\allowbreak{}SECRET} ($\ge$32 characters) and computed over \texttt{METHOD\textbackslash n path\textbackslash n query\textbackslash n} followed by the raw body (\texttt{common/\allowbreak{}auth.py}). Binding method and path means a captured signature cannot be replayed against a different endpoint.
+  \item All secret comparisons use constant-time functions (\texttt{hmac.compare\_\allowbreak{}digest}). Settings refuse placeholder values containing \texttt{change-me}.
+  \item \textbf{Input limits:} document 1\,MB, body 2\,MB (bodies without \texttt{Content-Length} are buffered only up to the limit), query complexity limits, 32\,MB router result budget, 1\,000 concurrent requests.
+  \item \textbf{No code execution from data:} the query evaluator is an interpreter over a fixed operator set; no \texttt{eval}, \texttt{exec} or \texttt{pickle}.
+  \item Error responses contain only an error code and a sanitised message; internal addresses and stack traces go to server logs only.
+\end{itemize}
+Known gaps: there is no TLS, and signatures carry no timestamp or nonce, so an attacker able to capture internal traffic could replay an identical request. The cluster should run on a trusted network (\cref{ch:limits}).
+
+% =============================================================================
+\chapter{Request Execution Workflows}
+\label{ch:workflows}
+
+This chapter follows the main requests through the system. Sequence diagrams show the messages exchanged; the step lists explain them.
+
+\section{Document Insertion}
+\begin{figure}[H]
+\centering
+\resizebox{0.86\textwidth}{!}{\input{figures/fig_insert_seq.tex}}
+\caption{Sequence diagram of a document insertion.}
+\label{fig:insertseq}
+\end{figure}
+The router authenticates the request, finds the owning shard and attaches the range's ownership epoch. The primary validates the write under the shard lock, appends and \texttt{fsync}s it, and replicates it; once the follower has \texttt{fsync}ed the record the write is committed, and the primary applies it, records the request id and returns \texttt{201 COMMITTED}.
+
+\section{Document Retrieval}
+\begin{figure}[H]
+\centering
+\resizebox{0.86\textwidth}{!}{\input{figures/fig_read_seq.tex}}
+\caption{Sequence diagram of a document read in primary and follower mode.}
+\label{fig:readseq}
+\end{figure}
+A primary read is answered only by a primary holding a valid lease and therefore reflects every committed write. A follower read may lag; its \texttt{replication\_\allowbreak{}lag} reports how many operations the follower is behind the last sequence number it has seen from the primary. If the follower cannot be reached, the router falls back to the primary.
+
+\section{Primary--Follower Replication}
+Replication is part of every write (\cref{fig:insertseq}, step~5). Three situations deserve attention:
+\begin{itemize}
+  \item \textbf{Follower acknowledgement lost.} The follower has the entry, so the write is committed even though the primary returns \texttt{OUTCOME\_\allowbreak{}UNKNOWN}. A retry with the same \texttt{request\_\allowbreak{}id} is resolved via \texttt{/\allowbreak{}internal/\allowbreak{}check-op} and returns \texttt{COMMITTED}.
+  \item \textbf{Primary crash before replication.} Only the primary's WAL holds the entry; it is uncommitted and will be truncated when the old primary rejoins.
+  \item \textbf{Follower unavailable.} The primary marks the follower as not \texttt{SYNCED} and rejects subsequent writes with \texttt{REPLICATION\_\allowbreak{}UNAVAILABLE} until the follower has been resynchronised; reads continue.
+\end{itemize}
+
+\section{Distributed Query Execution}
+\begin{figure}[H]
+\centering
+\resizebox{0.8\textwidth}{!}{\input{figures/fig_query.tex}}
+\caption{Scatter-gather query execution.}
+\label{fig:query}
+\end{figure}
+The router prunes target shards using any \texttt{doc\_id} constraint, sends one request per shard in parallel, and merges the per-shard top-$(skip+limit)$ lists into the global page (\cref{sec:query-impl}).
+
+\section{Primary Failure and Follower Promotion}
+\begin{figure}[H]
+\centering
+\resizebox{0.86\textwidth}{!}{\input{figures/fig_failover_seq.tex}}
+\caption{Sequence diagram of failure detection and follower promotion.}
+\label{fig:failoverseq}
+\end{figure}
+The coordinator detects the silence, stops renewing the lease, validates the candidate, waits out the old lease plus $M$, durably bumps term and epochs, and promotes the follower (\cref{alg:failover}). The router reaches the new primary after a connection error and a map reload; reads succeed while writes return \texttt{503 REPLICATION\_UNAVAILABLE} until the shard leaves degraded mode.
+
+With the default parameters, failure is detected $D=5$\,s after the last heartbeat plus up to one monitor period $H$. Since $D > L+M$, the old lease has already expired by then and no extra wait is needed. The expected end-to-end failover time under the defaults is therefore roughly 5--7\,s; this is an analytical estimate, not a measurement (the measured benchmark uses scaled-down parameters, \cref{sec:eval-failover}).
+
+\section{Old-Primary Recovery}
+\begin{figure}[H]
+\centering
+\resizebox{0.86\textwidth}{!}{\input{figures/fig_rejoin_seq.tex}}
+\caption{Sequence diagram of old-primary rejoin and WAL reconciliation.}
+\label{fig:rejoinseq}
+\end{figure}
+The restarted node recovers locally and registers as a follower; the coordinator gives its address to the new primary. The node determines the divergence point with the new primary, truncates its unconfirmed tail, catches up (incrementally or via snapshot), and completes the rejoin. The primary then marks it \texttt{SYNCED}, and the shard leaves degraded mode.
+
+\section{Live Range Migration}
+The migration workflow is shown as a state machine in \cref{fig:migration}. In terms of client-visible behaviour: during \texttt{SNAPSHOT\_\allowbreak{}COPY} and \texttt{CATCHUP} the source serves all reads and writes for the range; during \texttt{PAUSE} through \texttt{VERIFY} reads are served by the source and writes are retried by the router; after the source releases the range, a router with a stale map receives \texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE}, reloads the map, and reaches the destination. Because no two shards ever accept writes for the same range and the source stops serving before the destination accepts writes, primary reads remain up to date throughout.
+
+% =============================================================================
+\chapter{Experimental Evaluation}
+\label{ch:eval}
+
+\section{Experimental Setup}
+All measurements in this chapter are taken from the result files in \texttt{results/\allowbreak{}}, produced by \texttt{make bench} (\texttt{bench/\allowbreak{}runner.py}, \texttt{bench/\allowbreak{}load\_\allowbreak{}generator.py}). The environment recorded in \texttt{results/\allowbreak{}environment.json} is given in \cref{tab:env}. No further hardware details (CPU model, memory size, storage device) were recorded and they are therefore unavailable.
+
+\begin{table}[H]
+\centering\small
+\caption[Recorded benchmark environment.]{Recorded benchmark environment (\texttt{results/environment.json}).}
+\label{tab:env}
+\begin{tabular}{l l}
+\toprule
+Item & Value\\
+\midrule
+Timestamp & 2026-11-02 10:27:46 UTC\\
+Git commit & \texttt{16f59a7cdb5998649f0b04e6d469b571b3a289fb}\\
+Python & 3.11.15\\
+Platform & Linux 7.0.0-38-generic, x86\_64, glibc 2.39\\
+Logical CPUs & 16\\
+CPU model, RAM, disk & not recorded (unavailable)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Important methodological note.} The benchmarks do \emph{not} use the Docker deployment or real network sockets. Every suite builds the shard, router and (for migration) coordinator applications inside \emph{one Python process} and connects them through HTTPX's in-memory \texttt{ASGITransport}. Requests still pass through the full FastAPI stack, request signing, validation and storage engine, and each node writes its WAL with real \texttt{fsync} to a temporary directory. The results therefore measure software and disk costs but exclude network latency, and all components share one event loop and one CPU core. In addition, the commit recorded above predates the current repository head, so the numbers describe the code at that commit; later correctness fixes may affect performance.
+
+\section{Methodology}
+\begin{description}
+  \item[Throughput and latency] Three replicated shards (primary + follower each), leases set to never expire, no coordinator. 500 documents are seeded through the SDK. Then, for concurrency $c \in \{1,5,10,25,50\}$, a closed-loop load generator runs 50 warm-up operations followed by 300 ($c=1$) or 1\,000 operations with 70\,\% reads and 30\,\% writes. Reads select an existing key; writes insert a random key in $[0, 100\,000]$ and fall back to an update if the key exists. Note that all keys in $[0,100\,000]$ fall inside shard0's range, so this workload exercises a \emph{single} shard.
+  \item[Query comparison] Seven documents across the three shards; 300 sequential requests for each of: primary key read, follower key read, a \texttt{doc\_\allowbreak{}id} range query pruned to one shard, and a non-key filter fanned out to all three shards.
+  \item[Failover] A two-node shard with $H=0.1$, $L=0.5$, $D=0.6$, $T=0.05$, $M=0.1$\,s. One write is committed, the primary is considered crashed, the script waits $D$ (simulating detection) and then sends \texttt{/\allowbreak{}internal/\allowbreak{}promote} to the follower directly; failover time is crash $\rightarrow$ first successful read on the new primary. After a 0.15\,s restart delay the old primary is resynchronised as follower; write-restoration time is crash $\rightarrow$ first committed write. Five runs.
+  \item[Migration] Two single-node shards (no followers), documents pre-loaded directly into the source engine, no concurrent client writes, full coordinator-driven migration of 500, 2\,000 and 5\,000 documents, with checksums compared before and after.
+\end{description}
+Percentiles are computed over the recorded per-request latencies.
+
+\section{Throughput}
+\begin{table}[H]
+\centering\small
+\caption[Throughput and latency vs.\ client concurrency; 70\,\% reads / 30\,\% writes, 0 errors in all runs.]{Throughput and latency vs.\ client concurrency (\texttt{results/throughput\_latency.json}); 70\,\% reads / 30\,\% writes, 0 errors in all runs.}
+\label{tab:tput}
+\begin{tabular}{r r r r r r r r}
+\toprule
+$c$ & ops & duration (s) & ops/s & p50 (ms) & p90 (ms) & p95 (ms) & p99 (ms)\\
+\midrule
+1  & 300   & 3.31  & 90.63 & 2.09  & 39.27   & 39.88   & 40.86\\
+5  & 1\,000 & 12.94 & 77.29 & 44.56 & 149.28  & 168.20  & 204.80\\
+10 & 1\,000 & 13.52 & 73.96 & 52.89 & 351.06  & 375.02  & 422.80\\
+25 & 1\,000 & 13.70 & 73.01 & 58.55 & 1\,029.63 & 1\,063.52 & 1\,127.44\\
+50 & 1\,000 & 14.25 & 70.18 & 60.73 & 2\,148.86 & 2\,197.83 & 2\,273.45\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.48\textwidth,height=6cm,xlabel={client concurrency $c$},ylabel={successful ops/s},
+  ymin=60,ymax=95,xtick={1,5,10,25,50},grid=major,grid style={gray!25},title={\small Throughput},mark size=2pt]
+\addplot[thick,blue!70!black,mark=*] coordinates {(1,90.63)(5,77.29)(10,73.96)(25,73.01)(50,70.18)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.48\textwidth,height=6cm,xlabel={client concurrency $c$},ylabel={latency (ms)},ymode=log,
+  xtick={1,5,10,25,50},grid=major,grid style={gray!25},title={\small Latency percentiles (log scale)},
+  legend style={font=\scriptsize,at={(0.98,0.02)},anchor=south east},mark size=2pt]
+\addplot[thick,green!50!black,mark=square*] coordinates {(1,2.089)(5,44.563)(10,52.889)(25,58.553)(50,60.725)};
+\addplot[thick,orange!90!black,mark=triangle*] coordinates {(1,39.879)(5,168.204)(10,375.024)(25,1063.524)(50,2197.83)};
+\addplot[thick,red!70!black,mark=diamond*] coordinates {(1,40.862)(5,204.802)(10,422.797)(25,1127.437)(50,2273.452)};
+\legend{p50,p95,p99}
+\end{axis}
+\end{tikzpicture}
+\caption[Throughput and latency vs.\ concurrency.]{Throughput and latency vs.\ concurrency (data from \texttt{results/throughput\_latency.json}).}
+\label{fig:tput}
+\end{figure}
+
+\textbf{Interpretation.} Throughput is highest with one client (90.6\,ops/s) and decreases slightly to 70.2\,ops/s at 50 clients: the system is saturated already at $c=1$. The cause is the write path. Every write performs at least two WAL \texttt{fsync}s (primary and follower) plus metadata persistence, all under the shard's write lock; and because all keys fall on shard0, writes are fully serialised. The bimodal latency at $c=1$ makes this visible: the median (2.09\,ms) reflects the 70\,\% reads, while p90 and above ($\approx$40\,ms) reflect writes. With more clients, reads queue behind writes in the single event loop, and the latency tail grows roughly in proportion to $c$. This is consistent with Little's law: at $c=50$ and 70.18\,ops/s the mean time in system is about $50/70.18 \approx 0.71$\,s. Throughput therefore reflects the cost of synchronous durability on the benchmark disk, not router or query overhead; the absence of errors shows that the system remains correct under contention. Since only one shard and one process were exercised, these results do not show horizontal scaling across shards, which was not measured.
+
+\section{Latency of Query Modes}
+\begin{table}[H]
+\centering\small
+\caption[Latency by query mode, 300 samples each.]{Latency by query mode, 300 samples each (\texttt{results/query\_comparison.json}).}
+\label{tab:query}
+\begin{tabular}{l r r r r r r}
+\toprule
+Mode & shards & mean & p50 & p90 & p95 & p99\\
+& & (ms) & (ms) & (ms) & (ms) & (ms)\\
+\midrule
+Direct key read, primary & 1 & 0.817 & 0.806 & 0.869 & 0.920 & 0.936\\
+Direct key read, follower & 1 & 0.815 & 0.806 & 0.834 & 0.924 & 0.941\\
+Range query pruned to 1 shard & 1 & 2.666 & 2.565 & 2.679 & 2.830 & 3.629\\
+Non-key query, 3 shards & 3 & 2.731 & 2.592 & 2.860 & 3.025 & 3.975\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=0.85\textwidth,height=6cm,bar width=11pt,ylabel={latency (ms)},ymin=0,
+  symbolic x coords={Key primary,Key follower,Range 1 shard,Filter 3 shards},xtick=data,
+  legend style={font=\scriptsize,at={(0.02,0.98)},anchor=north west},grid=major,grid style={gray!25},
+  enlarge x limits=0.18]
+\addplot[fill=blue!45] coordinates {(Key primary,0.806)(Key follower,0.806)(Range 1 shard,2.565)(Filter 3 shards,2.592)};
+\addplot[fill=orange!60] coordinates {(Key primary,0.920)(Key follower,0.924)(Range 1 shard,2.830)(Filter 3 shards,3.025)};
+\addplot[fill=red!55] coordinates {(Key primary,0.936)(Key follower,0.941)(Range 1 shard,3.629)(Filter 3 shards,3.975)};
+\legend{p50,p95,p99}
+\end{axis}
+\end{tikzpicture}
+\caption[Query latency by mode.]{Query latency by mode (data from \texttt{results/query\_comparison.json}).}
+\label{fig:query-res}
+\end{figure}
+
+\textbf{Interpretation.} Direct key reads take about 0.81\,ms and are the same on primary and follower. Queries through \texttt{/\allowbreak{}query} take about 2.6\,ms, roughly three times longer, because of filter validation, shard-key analysis, per-shard request construction, sorting and merging. Fanning out to three shards instead of one adds only about 0.03\,ms at the median and 0.35\,ms at p99, because the shard requests run concurrently. The dataset is very small (seven documents), so these figures characterise per-request overhead, not scan cost on large shards; with no secondary indexes, non-key queries scan all documents of each targeted shard.
+
+\section{Failover Recovery Time}
+\label{sec:eval-failover}
+\begin{table}[H]
+\centering\small
+\caption[Failover and write-restoration times, 5 runs.]{Failover and write-restoration times, 5 runs ($H=0.1$, $L=0.5$, $D=0.6$, $T=0.05$, $M=0.1$\,s; restart delay 0.15\,s; \texttt{results/failover\_recovery.json}).}
+\label{tab:failover}
+\begin{tabular}{l r r r r r | r r r}
+\toprule
+& \multicolumn{5}{c|}{per run (ms)} & \multicolumn{3}{c}{summary (ms)}\\
+Metric & 1 & 2 & 3 & 4 & 5 & mean & min & max\\
+\midrule
+Failover (crash $\rightarrow$ read) & 625.16 & 628.77 & 630.91 & 631.24 & 625.82 & 628.38 & 625.16 & 631.24\\
+Write restoration & 865.52 & 877.69 & 884.13 & 870.40 & 880.48 & 875.64 & 865.52 & 884.13\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=0.85\textwidth,height=6cm,bar width=12pt,ylabel={time since crash (ms)},ymin=0,ymax=1050,
+  symbolic x coords={Run 1,Run 2,Run 3,Run 4,Run 5},xtick=data,grid=major,grid style={gray!25},
+  legend style={font=\scriptsize,at={(0.5,0.98)},anchor=north,legend columns=2},
+  nodes near coords,nodes near coords style={font=\tiny},enlarge x limits=0.15]
+\addplot[fill=blue!45] coordinates {(Run 1,625.16)(Run 2,628.77)(Run 3,630.91)(Run 4,631.24)(Run 5,625.82)};
+\addplot[fill=orange!60] coordinates {(Run 1,865.52)(Run 2,877.69)(Run 3,884.13)(Run 4,870.40)(Run 5,880.48)};
+\legend{failover (crash $\rightarrow$ first read),write restoration (crash $\rightarrow$ first committed write)}
+\end{axis}
+\end{tikzpicture}
+\caption[Failover and write-restoration times per run.]{Failover and write-restoration times per run (data from \texttt{results/failover\_recovery.json}).}
+\label{fig:failover-res}
+\end{figure}
+
+\textbf{Interpretation.} The measured failover time of 628\,ms consists of the 600\,ms scripted detection wait ($D$) plus about 28\,ms for promotion (which persists metadata) and the first read; the run-to-run spread is only 6\,ms. Write restoration takes a further $\approx$247\,ms, of which 150\,ms is the scripted restart delay and the rest is the old primary's resynchronisation and the first replicated write. These numbers should be read carefully: the benchmark invokes promotion directly instead of running the coordinator's health monitor, so it does not include the monitor period, the candidate status check, or the lease wait (which is zero here because $D > L+M$). It confirms the cost of the promotion and rejoin mechanics, and that writes are rejected (503) during degraded mode and accepted after rejoin. End-to-end failover with the default parameters was not measured; \cref{ch:workflows} estimates it at about 5--7\,s, dominated by $D$.
+
+\section{Migration Pause Time}
+\begin{table}[H]
+\centering\small
+\caption[Live migration metrics.]{Live migration metrics (\texttt{results/migration\_pause.json}).}
+\label{tab:migration}
+\begin{tabular}{r r r r r c}
+\toprule
+Documents & moved & catch-up ops & write pause (ms) & total (s) & checksum verified\\
+\midrule
+500   & 500   & 0 & 44.50 & 5.615  & yes\\
+2\,000 & 2\,000 & 0 & 54.99 & 22.376 & yes\\
+5\,000 & 5\,000 & 0 & 65.45 & 55.944 & yes\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.47\textwidth,height=5.6cm,xlabel={documents migrated},ylabel={write pause (ms)},ymin=0,ymax=80,
+  grid=major,grid style={gray!25},title={\small Write pause},xtick={500,2000,5000},scaled x ticks=false,
+  nodes near coords,nodes near coords style={font=\tiny}]
+\addplot[thick,orange!90!black,mark=*] coordinates {(500,44.5)(2000,54.99)(5000,65.45)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.47\textwidth,height=5.6cm,xlabel={documents migrated},ylabel={total duration (s)},ymin=0,
+  grid=major,grid style={gray!25},title={\small Total migration time},xtick={500,2000,5000},scaled x ticks=false,
+  nodes near coords,nodes near coords style={font=\tiny}]
+\addplot[thick,blue!70!black,mark=square*] coordinates {(500,5.615)(2000,22.376)(5000,55.944)};
+\end{axis}
+\end{tikzpicture}
+\caption[Migration write pause and total duration vs.\ range size.]{Migration write pause and total duration vs.\ range size (data from \texttt{results/migration\_pause.json}).}
+\label{fig:migration-res}
+\end{figure}
+
+\textbf{Interpretation.} The write pause---the only period in which writes to the range are refused---stays between 44.5 and 65.5\,ms while the range grows tenfold, because only final catch-up, verification and the map flip happen during the pause, not the bulk copy. The pause still grows mildly with size, consistent with the checksum computation over all documents of the range happening inside it. All three migrations moved every document and passed checksum verification. Total migration time grows linearly at about 11\,ms per document (5.6\,s / 500, 22.4\,s / 2\,000, 55.9\,s / 5\,000), i.e.\ about 90 documents per second; the copy phase is dominated by per-item WAL appends with \texttt{fsync} on the destination. Because there were no concurrent writes, no catch-up operations were needed (0 in all runs), and because the shards had no followers, follower replication of migrated data is not included. Migration under concurrent load is covered by the fault tests (\cref{ch:testing}) but not quantified.
+
+\section{Summary of Findings}
+\begin{table}[H]
+\centering\small
+\caption{Summary of measured results.}
+\label{tab:summary}
+\begin{tabularx}{\textwidth}{l l L}
+\toprule
+Metric & Value & Remark\\
+\midrule
+Direct key read p50 & 0.81\,ms & primary and follower identical\\
+Scatter-gather query p50 & 2.57--2.59\,ms & 1 vs.\ 3 shards nearly identical\\
+Mixed throughput & 70.2--90.6\,ops/s & write-bound, single shard, single process\\
+Failover (scripted) & 628.4\,ms mean & includes 600\,ms configured $D$\\
+Write restoration (scripted) & 875.6\,ms mean & includes 150\,ms restart delay\\
+Migration write pause & 44.5--65.5\,ms & 500--5\,000 docs, checksum verified\\
+Not measured & --- & network/Docker latency, multi-shard scaling, default-parameter failover, migration under load\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Discrepancy with earlier documents.} The earlier draft report \texttt{docs/\allowbreak{}report.tex} quotes 1.54\,ms median direct-key latency, 606.5\,ms failover time and 38.8--77.9\,ms migration pauses. These values do not match the current result files and appear to come from an earlier benchmark run; this report uses only the values in \texttt{results/\allowbreak{}}.
+
+% =============================================================================
+\chapter{Testing and Validation}
+\label{ch:testing}
+
+\section{Test Organisation}
+Tests use \texttt{pytest} with \texttt{pytest-asyncio}. Most multi-node tests run real shard, router and coordinator applications in-process over ASGI transports with real files and \texttt{fsync}, which makes crash points and timing controllable. Tests are tagged with markers (\texttt{unit}, \texttt{integration}, \texttt{fault}, \texttt{security}). \Cref{tab:tests} lists the test files.
+
+\begin{table}[H]
+\centering\small
+\caption{Test files by category (count = test functions defined; parametrised cases are counted once).}
+\label{tab:tests}
+\begin{tabularx}{\textwidth}{l l L r}
+\toprule
+Category & Directory & Files & Functions\\
+\midrule
+Unit & \texttt{tests/\allowbreak{}unit} & storage, query, shard map, coordinator, common, client CLI, bench, demo & 137\\
+Integration & \texttt{tests/\allowbreak{}integration} & shard node, router, replication, scatter-gather, WAL divergence, durable terms, regression suites (\texttt{test\_\allowbreak{}bugs}, review/audit fixes, correctness hardenings), Docker smoke test & 258\\
+Fault injection & \texttt{tests/\allowbreak{}fault} & \texttt{test\_\allowbreak{}failover.py}, \texttt{test\_\allowbreak{}migration.py} & 16\\
+Security & \texttt{tests/\allowbreak{}security} & \texttt{test\_\allowbreak{}security\_\allowbreak{}hardening.py} & 10\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Unit Tests}
+Unit tests cover the WAL (append continuity, CRC detection, torn-tail truncation, replay after snapshots), snapshot atomicity, the storage engine and dedup table, the query validator, evaluator, total-order sorter and shard-key detection, shard-map validation (gaps, overlaps, coverage), coordinator logic such as lease grants and term fencing, settings validation including the timing constraints of \cref{eq:timing}, and the CLI.
+
+\section{Integration and Replication Tests}
+Integration tests run multiple components together. Examples from \texttt{test\_\allowbreak{}replication.py}: \texttt{test\_\allowbreak{}sync\_\allowbreak{}replication\_\allowbreak{}both\_\allowbreak{}wals\_\allowbreak{}durably\_\allowbreak{}fsynced}, \texttt{test\_\allowbreak{}follower\_\allowbreak{}rejects\_\allowbreak{}direct\_\allowbreak{}write}, \texttt{test\_\allowbreak{}follower\_\allowbreak{}serves\_\allowbreak{}reads\_\allowbreak{}with\_\allowbreak{}lag}, \texttt{test\_\allowbreak{}write\_\allowbreak{}rejected\_\allowbreak{}when\_\allowbreak{}follower\_\allowbreak{}not\_\allowbreak{}synced}, \texttt{test\_\allowbreak{}write\_\allowbreak{}rejected\_\allowbreak{}when\_\allowbreak{}lease\_\allowbreak{}expired}, \texttt{test\_\allowbreak{}follower\_\allowbreak{}catchup\_\allowbreak{}endpoint} and \texttt{test\_\allowbreak{}router\_\allowbreak{}read\_\allowbreak{}mode\_\allowbreak{}follower\_\allowbreak{}and\_\allowbreak{}fallback}. \texttt{test\_\allowbreak{}scatter\_\allowbreak{}gather.py} checks ownership filtering, sorting and pagination, partial-failure handling and that key queries contact only one shard (\texttt{test\_\allowbreak{}router\_\allowbreak{}shard\_\allowbreak{}call\_\allowbreak{}counts\_\allowbreak{}optimization}). \texttt{test\_\allowbreak{}wal\_\allowbreak{}divergence.py} (the largest file) covers divergence detection and truncation in many log configurations, and \texttt{test\_\allowbreak{}coordinator\_\allowbreak{}durable\_\allowbreak{}terms.py} covers term persistence across coordinator restarts.
+
+\section{Failure-Injection and Recovery Tests}
+Crash points are injected with test hooks (\texttt{common/\allowbreak{}test\_\allowbreak{}hooks.py}, active only when \texttt{ENABLE\_\allowbreak{}TEST\_\allowbreak{}HOOKS=true}) at five positions in the write path. \texttt{tests/\allowbreak{}fault/\allowbreak{}test\_\allowbreak{}failover.py} includes:
+\begin{itemize}
+  \item \texttt{test\_\allowbreak{}crash\_\allowbreak{}point\_\allowbreak{}1\_\allowbreak{}before\_\allowbreak{}wal\_\allowbreak{}append} to \texttt{test\_\allowbreak{}crash\_\allowbreak{}point\_\allowbreak{}4\_\allowbreak{}after\_\allowbreak{}follower\_\allowbreak{}ack\_\allowbreak{}before\_\allowbreak{}client\_\allowbreak{}ack}: crash at each point and verify that committed writes survive and uncommitted ones are not visible, and that retries with the same \texttt{request\_\allowbreak{}id} resolve correctly;
+  \item \texttt{test\_\allowbreak{}promotion\_\allowbreak{}procedure\_\allowbreak{}and\_\allowbreak{}degraded\_\allowbreak{}mode} and \texttt{test\_\allowbreak{}old\_\allowbreak{}primary\_\allowbreak{}rejoin\_\allowbreak{}divergence\_\allowbreak{}truncation\_\allowbreak{}resync};
+  \item \texttt{test\_\allowbreak{}double\_\allowbreak{}failover\_\allowbreak{}blocked};
+  \item \texttt{test\_\allowbreak{}m5\_\allowbreak{}gate\_\allowbreak{}repeat\_\allowbreak{}failovers\_\allowbreak{}zero\_\allowbreak{}data\_\allowbreak{}loss}: repeated failovers under load with an audit that no acknowledged write is lost.
+\end{itemize}
+
+\section{Migration Tests}
+\texttt{tests/\allowbreak{}fault/\allowbreak{}test\_\allowbreak{}migration.py} contains the following migration tests; the last one migrates a range while a workload is running and verifies the checksums:
+\begin{itemize}
+  \item \texttt{test\_invisibility\_\allowbreak{}invariant\_\allowbreak{}before\_\allowbreak{}cutover}
+  \item \texttt{test\_live\_\allowbreak{}migration\_\allowbreak{}concurrent\_\allowbreak{}writes\_\allowbreak{}and\_\allowbreak{}catchup}
+  \item \texttt{test\_pause\_\allowbreak{}and\_\allowbreak{}router\_\allowbreak{}retry\_\allowbreak{}transparent\_\allowbreak{}cutover}
+  \item \texttt{test\_abort\_\allowbreak{}before\_\allowbreak{}cutover\_\allowbreak{}safe}
+  \item \texttt{test\_deterministic\_\allowbreak{}checksum\_\allowbreak{}ordering\_\allowbreak{}and\_\allowbreak{}format}
+  \item \texttt{test\_m6\_\allowbreak{}gate\_\allowbreak{}migration\_\allowbreak{}under\_\allowbreak{}workload\_\allowbreak{}checksum\_\allowbreak{}verified}
+\end{itemize}
+
+\section{Security Tests}
+\texttt{tests/\allowbreak{}security/\allowbreak{}test\_\allowbreak{}security\_\allowbreak{}hardening.py} verifies that internal RPCs reject missing and tampered signatures, that admin endpoints reject invalid tokens, that the router requires the API key, that oversized bodies receive 413, that malicious filter operators and invalid \texttt{doc\_\allowbreak{}id} types are rejected, that test hooks are disabled in production configuration, that data directories have restricted permissions, and that logs do not leak secrets.
+
+\section{End-to-End Tests and Demo}
+\texttt{tests/\allowbreak{}integration/\allowbreak{}test\_\allowbreak{}smoke\_\allowbreak{}docker.py} runs against a live Docker cluster on \texttt{127.0.0.1:8000} and is skipped otherwise. \texttt{make demo} (\texttt{scripts/\allowbreak{}demo.py}) runs a scripted end-to-end scenario in one process: loading data across three shards, crashing a primary during writes, automatic failover, fencing of the old primary, its rejoin, an audit that no acknowledged write was lost, a live migration with checksum verification, and follower reads.
+
+\section{Test Results}
+The complete suite was executed while preparing this report (1 December 2026, Python 3.11, \texttt{ENABLE\_\allowbreak{}TEST\_\allowbreak{}HOOKS=true}, no Docker cluster running) with \texttt{pytest tests/\allowbreak{}}. The result was \textbf{440 passed, 1 skipped} in 178\,s. The skipped test is the Docker smoke test, which requires a live cluster on \texttt{127.0.0.1:8000}. Running only the marker-selected suites (\texttt{-m "unit or integration or fault or security"}, as \texttt{make test} does) gave 416 passed, 1 skipped, with 24 tests deselected because they carry no marker.
+
+\begin{table}[H]
+\centering\small
+\caption{Test execution results (run on 2026-12-01).}
+\label{tab:testrun}
+\begin{tabularx}{\textwidth}{L r r r r}
+\toprule
+Command & passed & skipped & failed & time\\
+\midrule
+\texttt{pytest tests/\allowbreak{}} & 440 & 1 & 0 & 178\,s\\
+\texttt{pytest tests/\allowbreak{} -m "unit or integration or fault or security"} & 416 & 1 & 0 & 158\,s\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\screenshot{Automated test execution}{Insert a screenshot of the terminal after running \texttt{make test} (or \texttt{make test-fast} and \texttt{make test-fault}) showing the pytest summary line with the number of passed and skipped tests.}{Automated test suite execution.}
+
+% =============================================================================
+\chapter{Limitations and Future Improvements}
+\label{ch:limits}
+
+\section{Current Limitations}
+\begin{description}
+  \item[Coordinator availability] The coordinator is a single, non-replicated process. If it is down, leases cannot be renewed: primaries stop accepting writes within about one lease period, and no failover or migration can happen. Its state is durable and recovered on restart. If it restarts while a primary is down and the follower had registered only with the previous instance, automatic failover does not occur and \texttt{POST /\allowbreak{}admin/\allowbreak{}failover/\allowbreak{}\{shard\}} must be used.
+  \item[Write availability during replica failures] Because writes require both replicas, a shard rejects writes whenever its follower is unavailable or still catching up, including the whole degraded period after a failover. Losing both replicas of a shard loses that shard's data. \texttt{STANDALONE\_\allowbreak{}MODE} exists only for development.
+  \item[No distributed transactions] Writes are atomic per document only; there are no multi-document or cross-shard transactions.
+  \item[Static topology] The number of shards is fixed by the shard map; adding a shard requires manual configuration. Migration must be started by an operator; there is no automatic load balancing or range splitting.
+  \item[Single-host deployment] The system has been run on one host (Docker Compose or local processes). Operation across multiple physical machines, with real network delays and clock drift, has not been demonstrated.
+  \item[Fixed replication factor] Exactly one follower per shard is supported.
+  \item[Query capabilities] No secondary indexes, projections, aggregations or partial updates; non-key queries scan all documents of each targeted shard.
+  \item[Security] No TLS; signatures lack timestamps or nonces, allowing replay of an identical captured internal request.
+  \item[Interrupted migrations] Migrations that had not reached cutover when the coordinator restarted are aborted and must be restarted.
+  \item[Memory-resident data] Each node holds its whole dataset in memory.
+  \item[Evaluation] Benchmarks run in one process without a network; multi-shard scalability and default-parameter failover were not measured.
+\end{description}
+
+\section{Future Improvements}
+\begin{itemize}
+  \item \textbf{Replicated coordinator:} store cluster metadata in a consensus group (Raft~\cite{raft}) or an external service such as etcd/ZooKeeper~\cite{zookeeper}.
+  \item \textbf{Configurable replication factor with quorums:} three replicas per shard with majority commit would allow writes to continue during a single replica failure.
+  \item \textbf{Automatic balancing:} monitor range sizes and request rates, split hot ranges, and schedule migrations automatically; support adding shards online.
+  \item \textbf{Multi-machine deployment and evaluation} with network fault injection (partitions, delays) and measurement of end-to-end failover with default parameters.
+  \item \textbf{Group commit} to amortise \texttt{fsync} over concurrent writes, and pipelined replication, to raise write throughput.
+  \item \textbf{Secondary indexes} and disk-resident storage for datasets larger than memory.
+  \item \textbf{Transport security:} mutual TLS between nodes and timestamps/nonces in signatures.
+\end{itemize}
+
+% =============================================================================
+\chapter{Conclusion}
+\label{ch:conclusion}
+
+This project designed, implemented and evaluated Sharded-Docstore, a MongoDB-inspired distributed document database. The system partitions documents by \texttt{doc\_\allowbreak{}id} range across three shards, replicates each shard synchronously to a follower with a precisely defined commit point, and makes writes idempotent through request identifiers. Each node persists its state in a checksummed, strictly sequenced write-ahead log with atomic snapshots and guarded compaction, and recovers by snapshot loading and log replay. A stateless router routes key operations and executes paginated scatter-gather queries. A coordinator manages the shard map, grants leases, detects failed primaries, and promotes followers. Split-brain is prevented by combining leases with term and ownership-epoch fencing, and a recovering primary reconciles its log by truncating unconfirmed entries. Ranges can be migrated live through an eight-phase protocol with a durable, checksum-verified commit point.
+
+The reference deployment runs eight containers with Docker Compose. In-process benchmarks with real \texttt{fsync} measured sub-millisecond key reads, approximately 2.6\,ms scatter-gather queries, migration write pauses below 66\,ms for up to 5\,000 documents, and promotion plus first read about 28\,ms after the configured detection timeout. They also showed that write throughput is bounded by serialised synchronous durability, which points to group commit as the most valuable performance improvement. The test suite exercises the design at the points where distributed systems most often fail: crashes between log append and acknowledgement, deposed primaries, divergent logs, interrupted migrations and malicious input.
+
+The project demonstrates, in a compact code base, how sharding, replication, write-ahead logging, leases, fencing, idempotency and live migration fit together, and it makes clear the price of the simpler two-replica, single-coordinator design: strong safety at the cost of write availability during failures.
+
+% =============================================================================
+\clearpage
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{References}
+
+\bibitem{gfs} S.~Ghemawat, H.~Gobioff, and S.-T.~Leung, ``The Google File System,'' in \emph{Proc.\ 19th ACM Symposium on Operating Systems Principles (SOSP)}, 2003, pp.~29--43.
+\bibitem{bigtable} F.~Chang \emph{et al.}, ``Bigtable: A Distributed Storage System for Structured Data,'' in \emph{Proc.\ 7th USENIX Symposium on Operating Systems Design and Implementation (OSDI)}, 2006.
+\bibitem{leases} C.~G.~Gray and D.~R.~Cheriton, ``Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency,'' in \emph{Proc.\ 12th ACM SOSP}, 1989, pp.~202--210.
+\bibitem{chubby} M.~Burrows, ``The Chubby Lock Service for Loosely-Coupled Distributed Systems,'' in \emph{Proc.\ 7th USENIX OSDI}, 2006.
+\bibitem{raft} D.~Ongaro and J.~Ousterhout, ``In Search of an Understandable Consensus Algorithm,'' in \emph{Proc.\ USENIX Annual Technical Conference}, 2014, pp.~305--319.
+\bibitem{vr} B.~M.~Oki and B.~H.~Liskov, ``Viewstamped Replication: A New Primary Copy Method to Support Highly-Available Distributed Systems,'' in \emph{Proc.\ 7th ACM Symposium on Principles of Distributed Computing (PODC)}, 1988, pp.~8--17.
+\bibitem{aries} C.~Mohan, D.~Haderle, B.~Lindsay, H.~Pirahesh, and P.~Schwarz, ``ARIES: A Transaction Recovery Method Supporting Fine-Granularity Locking and Partial Rollbacks Using Write-Ahead Logging,'' \emph{ACM Transactions on Database Systems}, vol.~17, no.~1, pp.~94--162, 1992.
+\bibitem{cap} S.~Gilbert and N.~Lynch, ``Brewer's Conjecture and the Feasibility of Consistent, Available, Partition-Tolerant Web Services,'' \emph{ACM SIGACT News}, vol.~33, no.~2, pp.~51--59, 2002.
+\bibitem{ddia} M.~Kleppmann, \emph{Designing Data-Intensive Applications}. O'Reilly Media, 2017.
+\bibitem{kleppmann-fencing} M.~Kleppmann, ``How to do distributed locking,'' 2016. [Online]. Available: \url{https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html}
+\bibitem{tail} J.~Dean and L.~A.~Barroso, ``The Tail at Scale,'' \emph{Communications of the ACM}, vol.~56, no.~2, pp.~74--80, 2013.
+\bibitem{zookeeper} P.~Hunt, M.~Konar, F.~P.~Junqueira, and B.~Reed, ``ZooKeeper: Wait-free Coordination for Internet-scale Systems,'' in \emph{Proc.\ USENIX Annual Technical Conference}, 2010.
+\bibitem{mongo-sharding} MongoDB, Inc., ``Sharding,'' MongoDB Manual. [Online]. Available: \url{https://www.mongodb.com/docs/manual/sharding/}
+\bibitem{mongo-repl} MongoDB, Inc., ``Replication,'' MongoDB Manual. [Online]. Available: \url{https://www.mongodb.com/docs/manual/replication/}
+\bibitem{mongo-balancer} MongoDB, Inc., ``Sharded Cluster Balancer,'' MongoDB Manual. [Online]. Available: \url{https://www.mongodb.com/docs/manual/core/sharding-balancer-administration/}
+\bibitem{fastapi} S.~Ram\'irez, ``FastAPI documentation.'' [Online]. Available: \url{https://fastapi.tiangolo.com/}
+\bibitem{httpx} Encode, ``HTTPX documentation.'' [Online]. Available: \url{https://www.python-httpx.org/}
+\bibitem{asyncio} Python Software Foundation, ``asyncio --- Asynchronous I/O,'' Python 3.11 documentation. [Online]. Available: \url{https://docs.python.org/3.11/library/asyncio.html}
+\bibitem{sortedcontainers} G.~Jenks, ``Python Sorted Containers,'' \emph{Journal of Open Source Software}, vol.~4, no.~38, p.~1331, 2019.
+\bibitem{compose} Docker, Inc., ``Docker Compose documentation.'' [Online]. Available: \url{https://docs.docker.com/compose/}
+\end{thebibliography}
+
+% =============================================================================
+\clearpage
+\appendix
+
+\chapter{Appendix}
+\label{app:install}
+\section{Installation and Deployment}
+
+\subsection{Requirements}
+Python 3.11 or later, \texttt{make}, \texttt{curl}, and Docker with Compose v2 for the containerised deployment. Linux or macOS. Runtime dependencies are pinned in \texttt{requirements.txt} (FastAPI 0.162.0, Uvicorn 0.54.0, HTTPX 0.28.1, Pydantic 2.14.2, sortedcontainers 2.4.0, among others).
+
+\subsection{Docker Deployment}
+\begin{lstlisting}[language=bash]
+git clone https://github.com/santhoshmstr143/Sharded-Docstore.git
+cd Sharded-Docstore
+make up        # creates .env with random secrets if missing, then
+               # docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml ps   # 8 containers
+curl -s http://127.0.0.1:8000/health             # router
+curl -s http://127.0.0.1:8100/health             # coordinator
+make logs      # follow logs
+make down      # stop (data kept in volumes)
+make reset     # stop and delete all volumes
+\end{lstlisting}
+
+\subsection{Local Development and Tests}
+\begin{lstlisting}[language=bash]
+make setup && source .venv/bin/activate
+scripts/local_cluster.sh start      # coordinator, 6 shard nodes, router
+make test-fast     # unit + integration
+make test-fault    # crash-injection tests (ENABLE_TEST_HOOKS=true)
+make test-security
+make test          # everything, with coverage
+make demo          # in-process end-to-end demo
+make bench         # benchmarks -> results/, docs/figures/
+\end{lstlisting}
+
+\subsection{Failure and Migration Demonstration with Docker}
+\begin{lstlisting}[language=bash]
+export CLIENT_API_KEY=$(grep '^CLIENT_API_KEY=' .env | cut -d= -f2-)
+export ADMIN_TOKEN=$(grep '^ADMIN_TOKEN=' .env | cut -d= -f2-)
+docker stop docstore-shard0-primary          # trigger failover
+docker logs -f docstore-coordinator          # watch detection/promotion
+curl -s http://127.0.0.1:8100/admin/status -H "X-Admin-Token: $ADMIN_TOKEN"
+docker start docstore-shard0-primary         # old primary rejoins as follower
+curl -s -X POST http://127.0.0.1:8100/admin/migrate \
+  -H "Content-Type: application/json" -H "X-Admin-Token: $ADMIN_TOKEN" \
+  -d '{"from_shard":"shard0","to_shard":"shard1","range":{"start":1000,"end":2000}}'
+\end{lstlisting}
+
+\section{Environment Configuration}
+\label{app:env}
+
+\begin{table}[H]
+\centering\small
+\caption{Main configuration variables (read from the environment, with \texttt{./.env} as fallback).}
+\label{tab:env-vars}
+\begin{tabularx}{\textwidth}{l l L}
+\toprule
+Variable & Default & Meaning\\
+\midrule
+\texttt{CLUSTER\_\allowbreak{}SECRET} & required ($\ge$32) & HMAC key for inter-node signatures; identical on all nodes\\
+\texttt{ADMIN\_\allowbreak{}TOKEN} & required ($\ge$32) & operator token\\
+\texttt{CLIENT\_\allowbreak{}API\_\allowbreak{}KEY} & required ($\ge$16) & client API key\\
+\texttt{HEARTBEAT\_\allowbreak{}INTERVAL\_\allowbreak{}S} & 1.0 & $H$\\
+\texttt{LEASE\_\allowbreak{}DURATION\_\allowbreak{}S} & 3.0 & $L$\\
+\texttt{FAILURE\_\allowbreak{}TIMEOUT\_\allowbreak{}S} & 5.0 & $D$\\
+\texttt{SAFETY\_\allowbreak{}MARGIN\_\allowbreak{}S} & 0.5 & $M$\\
+\texttt{REPLICATION\_\allowbreak{}TIMEOUT\_\allowbreak{}S} & 1.0 & $T$\\
+\texttt{MIGRATION\_\allowbreak{}CATCHUP\_\allowbreak{}MAX\_\allowbreak{}DURATION\_\allowbreak{}S} & 60 & catch-up time limit\\
+\texttt{MIGRATION\_\allowbreak{}FINAL\_\allowbreak{}CATCHUP\_\allowbreak{}MAX\_\allowbreak{}DURATION\_\allowbreak{}S} & 30 & final catch-up time limit\\
+\texttt{DATA\_\allowbreak{}DIR} & \texttt{./\allowbreak{}data} & per-node data directory\\
+\texttt{SNAPSHOT\_\allowbreak{}EVERY\_\allowbreak{}N\_\allowbreak{}OPS} / \texttt{\_\allowbreak{}S} & 1000 / 60 & snapshot cadence (0 disables)\\
+\texttt{LOG\_\allowbreak{}LEVEL} & \texttt{INFO} & logging level\\
+\texttt{STANDALONE\_\allowbreak{}MODE} & false & allow writes without a follower (development only)\\
+\texttt{ENABLE\_\allowbreak{}TEST\_\allowbreak{}HOOKS} & false & crash-injection hooks (tests only)\\
+\midrule
+\texttt{HOST}, \texttt{PORT} & per process & listen address\\
+\texttt{SHARD\_\allowbreak{}MAP\_\allowbreak{}PATH} & \texttt{./\allowbreak{}data/\allowbreak{}shard\_\allowbreak{}map.json} & shard map (router and coordinator)\\
+\texttt{NODE\_\allowbreak{}ID}, \texttt{SHARD\_\allowbreak{}ID}, \texttt{ROLE} & --- & node identity and initial role\\
+\texttt{NODE\_\allowbreak{}ADDRESS}, \texttt{FOLLOWER\_\allowbreak{}URL} & --- & advertised address; primary's follower\\
+\texttt{COORDINATOR\_\allowbreak{}URL} & --- & required for shard nodes in a cluster\\
+\texttt{SHARD\_\allowbreak{}RANGE\_\allowbreak{}START} / \texttt{\_\allowbreak{}END} & 0 / $2^{63}$ & initial owned range\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Note: \texttt{.env.example} also defines \texttt{COORDINATOR\_\allowbreak{}PORT}, \texttt{ROUTER\_\allowbreak{}PORT} and \texttt{SHARDn\_\allowbreak{}*\_\allowbreak{}PORT}; no code reads them, and the router and coordinator values in that file are swapped. Ports are set by \texttt{PORT} and the Compose file.
+
+\begin{table}[H]
+\centering\small
+\caption{Fixed limits.}
+\label{tab:limits}
+\begin{tabular}{l l}
+\toprule
+Limit & Value\\
+\midrule
+Document size / request body & 1\,MB / 2\,MB\\
+Query \texttt{limit} / \texttt{skip} & default 100, max 1\,000 / max 10\,000\\
+Filter & depth 5, 50 clauses, \texttt{\$in} $\le$1\,000, $\le$10\,000 values\\
+Router query response budget & 32\,MB\\
+Idempotency window & 100\,000 request ids or 10 minutes\\
+Router concurrent requests & 1\,000\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{API Reference}
+\label{app:api}
+
+\begin{table}[H]
+\centering\small
+\caption{Router API (\texttt{http://127.0.0.1:8000}); all except \texttt{/health} require \texttt{X-Api-Key}.}
+\label{tab:api-router}
+\begin{tabularx}{\textwidth}{l l L}
+\toprule
+Method and path & Body & Purpose\\
+\midrule
+\texttt{POST /\allowbreak{}doc} & \{request\_id, document\} & insert (201)\\
+\texttt{GET /\allowbreak{}doc/\allowbreak{}\{id\}} & --- & read; \texttt{?read\_\allowbreak{}mode=follower} for follower read\\
+\texttt{PUT /\allowbreak{}doc/\allowbreak{}\{id\}} & \{request\_id, document\} & full replace\\
+\texttt{DELETE /\allowbreak{}doc/\allowbreak{}\{id\}} & \{request\_id\} & delete\\
+\texttt{POST /\allowbreak{}query} & \{filter, sort\_field, sort\_dir, skip, limit, read\_mode\} & filtered query\\
+\texttt{GET /\allowbreak{}status}, \texttt{GET /\allowbreak{}health} & --- & router status, liveness\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Coordinator API (\texttt{http://127.0.0.1:8100}); operator endpoints require \texttt{X-Admin-Token}.}
+\label{tab:api-coord}
+\begin{tabularx}{\textwidth}{l L}
+\toprule
+Method and path & Purpose\\
+\midrule
+\texttt{GET /\allowbreak{}admin/\allowbreak{}status} & shards, primaries, followers, leases, terms, replica states, failover metrics\\
+\texttt{GET /\allowbreak{}shardmap} & current shard map\\
+\texttt{POST /\allowbreak{}admin/\allowbreak{}migrate} & start migration \{from\_shard, to\_shard, range: \{start, end\}, sync\}\\
+\texttt{GET /\allowbreak{}admin/\allowbreak{}migrate/\allowbreak{}\{id\}}, \texttt{GET /\allowbreak{}admin/\allowbreak{}migrations} & migration progress\\
+\texttt{POST /\allowbreak{}admin/\allowbreak{}failover/\allowbreak{}\{shard\}[?force=true]} & manual failover (\texttt{force} may promote an unsynced follower)\\
+\texttt{POST /\allowbreak{}register}, \texttt{POST /\allowbreak{}heartbeat} & internal (HMAC-signed): registration and lease renewal\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Internal shard endpoints (HMAC-signed; not for clients).}
+\label{tab:api-shard}
+\begin{tabularx}{\textwidth}{l L}
+\toprule
+Endpoint & Purpose\\
+\midrule
+\texttt{/\allowbreak{}internal/\allowbreak{}replicate}, \texttt{/\allowbreak{}internal/\allowbreak{}check-op} & replication; resolve an unknown write outcome\\
+\texttt{/\allowbreak{}internal/\allowbreak{}catchup}, \texttt{/\allowbreak{}internal/\allowbreak{}snapshot[/\allowbreak{}apply]} & follower catch-up and snapshot transfer\\
+\texttt{/\allowbreak{}internal/\allowbreak{}divergence}, \texttt{/\allowbreak{}internal/\allowbreak{}rejoin/\allowbreak{}complete}, \texttt{/\allowbreak{}internal/\allowbreak{}resync} & old-primary rejoin\\
+\texttt{/\allowbreak{}internal/\allowbreak{}promote}, \texttt{/\allowbreak{}internal/\allowbreak{}fence}, \texttt{/\allowbreak{}internal/\allowbreak{}follower}, \texttt{/\allowbreak{}internal/\allowbreak{}status} & coordinator control\\
+\texttt{/\allowbreak{}internal/\allowbreak{}migration/\allowbreak{}*} & snapshot, oplog, apply-batch, apply-oplog, pause, unpause, checksum, cutover, release, cleanup, abort\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Common error codes.}
+\label{tab:errors}
+\begin{tabularx}{\textwidth}{l l L}
+\toprule
+HTTP & Code & Meaning\\
+\midrule
+401 & \texttt{AUTH\_\allowbreak{}FAILED} & missing or wrong key, token or signature\\
+404 & \texttt{NOT\_\allowbreak{}FOUND} & document does not exist\\
+409 & \texttt{DUPLICATE\_\allowbreak{}KEY} & insert of an existing \texttt{doc\_\allowbreak{}id}\\
+409 & \texttt{STALE\_\allowbreak{}EPOCH}, \texttt{STALE\_\allowbreak{}TERM} & fencing token mismatch\\
+409 & \texttt{NOT\_\allowbreak{}PRIMARY}, \texttt{LEASE\_\allowbreak{}EXPIRED}, \texttt{OUT\_\allowbreak{}OF\_\allowbreak{}RANGE} & stale routing; router reloads map and retries\\
+413 & \texttt{DOC\_\allowbreak{}TOO\_\allowbreak{}LARGE}, \texttt{BODY\_\allowbreak{}TOO\_\allowbreak{}LARGE} & size limits\\
+503 & \texttt{REPLICATION\_\allowbreak{}UNAVAILABLE} & follower not synced (e.g.\ degraded mode)\\
+503 & \texttt{RANGE\_\allowbreak{}PAUSED} & range paused for migration; router retries\\
+503 & \texttt{SHARD\_\allowbreak{}UNAVAILABLE} & shard unreachable\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Example Client Requests}
+\label{app:examples}
+
+\begin{lstlisting}[language=bash]
+H=(-H "Content-Type: application/json" -H "X-Api-Key: $CLIENT_API_KEY")
+# Insert (retrying with the same request_id is safe)
+curl -s -X POST http://127.0.0.1:8000/doc "${H[@]}" \
+  -d '{"request_id":"req-1","document":{"doc_id":42,"title":"Hello","rating":5}}'
+# Read from primary, then from follower
+curl -s http://127.0.0.1:8000/doc/42 -H "X-Api-Key: $CLIENT_API_KEY"
+curl -s "http://127.0.0.1:8000/doc/42?read_mode=follower" -H "X-Api-Key: $CLIENT_API_KEY"
+# Full replace and delete
+curl -s -X PUT http://127.0.0.1:8000/doc/42 "${H[@]}" \
+  -d '{"request_id":"req-2","document":{"doc_id":42,"title":"Hello again","rating":4}}'
+curl -s -X DELETE http://127.0.0.1:8000/doc/42 "${H[@]}" -d '{"request_id":"req-3"}'
+# Query with $and / $in, sorted and paginated
+curl -s -X POST http://127.0.0.1:8000/query "${H[@]}" -d '{
+  "filter":{"$and":[{"rating":{"$gte":4}},{"tags":{"$in":["db","nosql"]}}]},
+  "sort_field":"rating","sort_dir":"desc","skip":0,"limit":10}'
+\end{lstlisting}
+
+\begin{lstlisting}[language=Python]
+from docstore.client import DocStoreClient
+
+with DocStoreClient(router_url="http://127.0.0.1:8000", api_key="<CLIENT_API_KEY>") as db:
+    db.insert({"doc_id": 100, "name": "Ada", "tags": ["db"]})   # request_id generated
+    print(db.get(100, read_mode="follower")["meta"]["replication_lag"])
+    res = db.query(filter={"tags": "db"}, sort_field="name", limit=10)
+    db.update(100, {"doc_id": 100, "name": "Ada L."})
+    db.delete(100)
+\end{lstlisting}
+
+\begin{lstlisting}[language=bash]
+docstore insert --doc '{"doc_id": 42, "title": "DistSys", "rating": 5}'
+docstore get 42 --read-mode follower
+docstore query --filter '{"rating": {"$gte": 4}}' --sort-field rating --limit 10
+docstore status
+docstore migrate --from-shard shard0 --to-shard shard1 --start 1000 --end 2000
+\end{lstlisting}
+
+\section{Additional Experimental Results}
+\label{app:results}
+The original plots generated by \texttt{bench/plot.py} remain in \texttt{docs/figures/} (\texttt{throughput\_latency.png}, \texttt{query\_comparison.png}, \texttt{failover\_recovery.png}, \texttt{migration\_pause.png}); they show the same data as the charts in \cref{ch:eval}. Raw per-request samples are in \texttt{results/raw/}.
+
+\end{document}

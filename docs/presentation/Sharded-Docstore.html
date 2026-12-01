@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sharded-Docstore Presentation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#ffffff; --bg2:#ffffff; --panel:#f6f6f6; --panel2:#f6f6f6; --line:#d4d4d4;
+  --text:#111111; --muted:#555555; --dim:#8a8a8a;
+  --blue:#111111; --cyan:#111111; --teal:#111111; --amber:#111111; --red:#111111; --green:#111111; --violet:#111111;
+  --sans:"Inter","Ubuntu","Noto Sans","DejaVu Sans",sans-serif;
+  --mono:"JetBrains Mono","DejaVu Sans Mono",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#e9e9e9;color:var(--text);font-family:var(--sans)}
+body{overflow:hidden}
+#deck{position:absolute;left:50%;top:50%;width:1280px;height:720px;transform-origin:center center}
+.slide{position:absolute;inset:0;width:1280px;height:720px;overflow:hidden;display:none;background:#ffffff;padding:44px 56px 40px}
+.slide.active{display:block}
+.slide::after{content:"";position:absolute;left:56px;right:56px;bottom:40px;height:1px;background:#e2e2e2}
+.kicker{font:600 13px/1 var(--sans);letter-spacing:.18em;text-transform:uppercase;color:var(--cyan);margin-bottom:10px}
+h2{font:700 36px/1.15 var(--sans);letter-spacing:-.01em;margin-bottom:6px}
+.sub{font:400 17px/1.4 var(--sans);color:var(--muted);margin-bottom:22px;max-width:1000px}
+.foot{position:absolute;left:56px;right:56px;bottom:18px;display:flex;justify-content:space-between;font:500 12px var(--sans);color:var(--dim)}
+.mono{font-family:var(--mono)}
+.card{background:#fafafa;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.chip{display:inline-block;padding:5px 11px;border-radius:999px;background:#ffffff;border:1px solid #bdbdbd;color:#222;font:500 13px var(--sans);margin:0 6px 8px 0}
+.row{display:flex;gap:18px}
+.col{display:flex;flex-direction:column;gap:14px}
+.hl,.amb,.grn,.red{color:#000;font-weight:700}
+.small{font-size:13px;color:var(--muted);line-height:1.45}
+.lbl{font:600 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.big{font:800 34px/1 var(--sans)}
+svg text{font-family:var(--sans)}
+aside.notes{display:none}
+/* notes overlay */
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:#fffffff2;color:#111;border-top:1px solid var(--line);padding:14px 22px;font:15px/1.5 var(--sans);display:none;z-index:10}
+#hud{position:fixed;right:14px;bottom:10px;font:12px var(--sans);color:#777777;z-index:11}
+/* print / export: one slide per page */
+@page{size:1280px 720px;margin:0}
+@media print{
+  html,body{overflow:visible;background:none}
+  #deck{position:static;transform:none!important;width:1280px;height:auto}
+  .slide{display:block!important;position:relative;page-break-after:always;break-after:page}
+  #notes,#hud{display:none!important}
+}
+body.single #deck{left:0;top:0;transform:none!important}
+</style>
+</head>
+<body>
+<div id="deck">
+
+<!-- ============================ 1. TITLE ============================ -->
+<section class="slide" data-title="Title">
+  <div style="display:flex;height:100%;gap:30px;align-items:center">
+    <div style="flex:1.05">
+      <div class="kicker">Distributed Systems · Course Project</div>
+      <h1 style="font:800 66px/1.02 var(--sans);letter-spacing:-.02em;margin:6px 0 16px">Sharded-<span class="hl">Docstore</span></h1>
+      <div style="font:500 23px/1.35 var(--sans);color:#333333;max-width:560px;margin-bottom:34px">Design and Implementation of a Distributed Document Database</div>
+      <div class="lbl" style="margin-bottom:10px">Team 50 · Project 30</div>
+      <div style="font:500 18px/1.7 var(--sans)">Reddem Bhanu Prakash Reddy<br>Mule Mohan Venkata Santosh Reddy<br>Mathamsetty Viswaj</div>
+      <div style="margin-top:28px;font:400 15px/1.6 var(--sans);color:var(--muted)">
+        Faculty: <span style="color:var(--amber)">[Faculty Name]</span><br>
+        <span style="color:var(--amber)">[Institution Name]</span> · Distributed Systems
+      </div>
+    </div>
+    <svg width="520" height="470" viewBox="0 0 520 470">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker>
+        <linearGradient id="g1" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#efefef"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+      </defs>
+      <rect x="185" y="10" width="150" height="46" rx="12" fill="url(#g1)" stroke="#111111"/><text x="260" y="39" fill="#333333" font-size="16" font-weight="700" text-anchor="middle">Router</text>
+      <g stroke="#111111" stroke-width="1.6" fill="none" marker-end="url(#a1)">
+        <path d="M230 56 L95 120"/><path d="M260 56 L260 120"/><path d="M290 56 L425 120"/>
+      </g>
+      <g font-size="13" text-anchor="middle">
+        <g transform="translate(35,124)"><rect width="120" height="170" rx="14" fill="none" stroke="#c8c8c8" stroke-dasharray="4 4"/><text x="60" y="22" fill="#777777" font-weight="600">shard0</text>
+          <rect x="12" y="34" width="96" height="44" rx="9" fill="#efefef" stroke="#111111"/><text x="60" y="61" fill="#111111">Primary</text>
+          <path d="M60 78 L60 104" stroke="#111111" stroke-width="1.6" marker-end="url(#a1)"/>
+          <rect x="12" y="108" width="96" height="44" rx="9" fill="#ffffff" stroke="#111111"/><text x="60" y="135" fill="#333333">Follower</text></g>
+        <g transform="translate(200,124)"><rect width="120" height="170" rx="14" fill="none" stroke="#c8c8c8" stroke-dasharray="4 4"/><text x="60" y="22" fill="#777777" font-weight="600">shard1</text>
+          <rect x="12" y="34" width="96" height="44" rx="9" fill="#efefef" stroke="#111111"/><text x="60" y="61" fill="#111111">Primary</text>
+          <path d="M60 78 L60 104" stroke="#111111" stroke-width="1.6" marker-end="url(#a1)"/>
+          <rect x="12" y="108" width="96" height="44" rx="9" fill="#ffffff" stroke="#111111"/><text x="60" y="135" fill="#333333">Follower</text></g>
+        <g transform="translate(365,124)"><rect width="120" height="170" rx="14" fill="none" stroke="#c8c8c8" stroke-dasharray="4 4"/><text x="60" y="22" fill="#777777" font-weight="600">shard2</text>
+          <rect x="12" y="34" width="96" height="44" rx="9" fill="#efefef" stroke="#111111"/><text x="60" y="61" fill="#111111">Primary</text>
+          <path d="M60 78 L60 104" stroke="#111111" stroke-width="1.6" marker-end="url(#a1)"/>
+          <rect x="12" y="108" width="96" height="44" rx="9" fill="#ffffff" stroke="#111111"/><text x="60" y="135" fill="#333333">Follower</text></g>
+      </g>
+      <g stroke="#777777" stroke-dasharray="4 4" stroke-width="1.3"><path d="M95 294V360"/><path d="M260 294V360"/><path d="M425 294V360"/></g>
+      <rect x="35" y="360" width="450" height="52" rx="12" fill="#ffffff" stroke="#111111"/>
+      <text x="260" y="391" fill="#333333" font-size="16" font-weight="700" text-anchor="middle">Coordinator</text>
+      <text x="260" y="446" fill="#777777" font-size="13" text-anchor="middle">Python 3.11 · asyncio · FastAPI · Docker Compose</text>
+    </svg>
+  </div>
+  <aside class="notes">Good morning. We are Team 50, and our project is Sharded-Docstore, a distributed document database we built from scratch in Python, inspired by how MongoDB runs a sharded cluster. In the next few minutes we will show why such a system is needed, how we split and copy data, how we survive a crashed server without losing data, and what we measured. Let's start with the problem.</aside>
+</section>
+
+<!-- ============================ 2. PROBLEM ============================ -->
+<section class="slide" data-title="Problem">
+  <div class="kicker">01 · Motivation</div>
+  <h2>Why one database server is not enough</h2>
+  <div class="sub">A single machine eventually hits limits on capacity, availability and growth.</div>
+  <div class="row" style="align-items:stretch;gap:26px;margin-top:6px">
+    <div class="card" style="flex:1;text-align:center;padding:22px">
+      <div class="lbl" style="margin-bottom:14px">Single server</div>
+      <svg width="250" height="190" viewBox="0 0 250 190">
+        <rect x="75" y="20" width="100" height="140" rx="12" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+        <g fill="#c8c8c8"><rect x="90" y="40" width="70" height="14" rx="3"/><rect x="90" y="64" width="70" height="14" rx="3"/><rect x="90" y="88" width="70" height="14" rx="3"/><rect x="90" y="112" width="70" height="14" rx="3"/></g>
+        <circle cx="185" cy="30" r="20" fill="#ffffff" stroke="#111111"/><path d="M176 21l18 18M194 21l-18 18" stroke="#111111" stroke-width="3"/>
+        <text x="125" y="182" fill="#111111" font-size="13" text-anchor="middle">one failure = total outage</text>
+      </svg>
+    </div>
+    <div class="col" style="flex:1.2;justify-content:center">
+      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="big amb" style="width:44px">1</div><div><b style="font-size:19px">Limited scalability</b><div class="small">CPU, memory and disk of one machine cap throughput.</div></div></div>
+      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="big red" style="width:44px">2</div><div><b style="font-size:19px">Single point of failure</b><div class="small">If the server crashes, every request fails.</div></div></div>
+      <div class="card" style="display:flex;gap:14px;align-items:center"><div class="big hl" style="width:44px">3</div><div><b style="font-size:19px">Growing data</b><div class="small">Data volume keeps growing; it must be spread out.</div></div></div>
+    </div>
+    <div class="card" style="flex:1;text-align:center;padding:22px">
+      <div class="lbl" style="margin-bottom:14px">Distributed cluster</div>
+      <svg width="250" height="190" viewBox="0 0 250 190">
+        <g stroke="#111111" stroke-width="1.5"><path d="M125 30L50 95M125 30L125 95M125 30L200 95"/></g>
+        <circle cx="125" cy="28" r="16" fill="#efefef" stroke="#111111"/>
+        <g fill="#ffffff" stroke="#111111" stroke-width="1.8">
+          <rect x="22" y="95" width="56" height="34" rx="7"/><rect x="97" y="95" width="56" height="34" rx="7"/><rect x="172" y="95" width="56" height="34" rx="7"/>
+          <rect x="22" y="137" width="56" height="24" rx="6" stroke="#111111"/><rect x="97" y="137" width="56" height="24" rx="6" stroke="#111111"/><rect x="172" y="137" width="56" height="24" rx="6" stroke="#111111"/></g>
+        <text x="125" y="182" fill="#111111" font-size="13" text-anchor="middle">partitioned + replicated</text>
+      </svg>
+    </div>
+  </div>
+  <div class="card" style="margin-top:22px;border-color:#f3f3f3;display:flex;align-items:center;gap:16px">
+    <div class="lbl" style="color:var(--cyan);white-space:nowrap">Our goal</div>
+    <div style="font-size:18px">Build a database that <b>spreads data across shards</b> and <b>keeps two durable copies</b> of every shard — so no acknowledged write is lost when one node crashes.</div>
+  </div>
+  <div class="foot"><span>Sharded-Docstore</span><span>2 / 15</span></div>
+  <aside class="notes">A single database server has three problems. Its CPU, memory and disk limit how much work it can do. It is a single point of failure: if it crashes, everything is down. And data keeps growing until it no longer fits. The answer is to split data across machines, called sharding, and to keep copies, called replication. Our goal was a database that does both and never loses a write it has already confirmed.</aside>
+</section>
+
+<!-- ============================ 3. OBJECTIVES ============================ -->
+<section class="slide" data-title="Objectives">
+  <div class="kicker">02 · Objectives</div>
+  <h2>What we set out to build</h2>
+  <div class="sub">Six capabilities — each implemented, tested with fault injection, and measured.</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:4px">
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><rect x="3" y="8" width="11" height="28" rx="3" fill="#111111"/><rect x="17" y="8" width="11" height="28" rx="3" fill="#111111"/><rect x="31" y="8" width="11" height="28" rx="3" fill="#111111"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Horizontal partitioning</div><div class="small">Key-range sharding of <span class="mono">doc_id</span> across 3 shards.</div></div>
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><rect x="3" y="12" width="15" height="20" rx="3" fill="#111111"/><rect x="26" y="12" width="15" height="20" rx="3" fill="none" stroke="#111111" stroke-width="2.5"/><path d="M19 22h6" stroke="#111111" stroke-width="3"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Primary–follower replication</div><div class="small">Synchronous: acknowledged only after both copies are on disk.</div></div>
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><ellipse cx="22" cy="10" rx="15" ry="5" fill="#111111"/><path d="M7 10v22c0 3 7 5 15 5s15-2 15-5V10" fill="none" stroke="#111111" stroke-width="2.5"/><path d="M7 21c0 3 7 5 15 5s15-2 15-5" fill="none" stroke="#111111" stroke-width="2"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Reliable storage</div><div class="small">Write-ahead log with CRC32 + <span class="mono">fsync</span>, snapshots, crash recovery.</div></div>
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><path d="M22 4l15 6v11c0 10-7 16-15 19C14 37 7 31 7 21V10z" fill="none" stroke="#111111" stroke-width="2.5"/><path d="M15 22l5 5 9-10" fill="none" stroke="#111111" stroke-width="3"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Automatic failover</div><div class="small">Heartbeats, leases, terms and fencing; follower promoted safely.</div></div>
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="9" r="6" fill="#111111"/><circle cx="8" cy="35" r="5" fill="#111111"/><circle cx="22" cy="35" r="5" fill="#111111"/><circle cx="36" cy="35" r="5" fill="#111111"/><path d="M22 15L8 30M22 15v15M22 15l14 15" stroke="#777777" stroke-width="2"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Distributed queries</div><div class="small">Filters, sorting, pagination via scatter-gather.</div></div>
+    <div class="card" style="height:190px"><svg width="44" height="44" viewBox="0 0 44 44"><rect x="3" y="14" width="14" height="16" rx="3" fill="#111111"/><rect x="27" y="14" width="14" height="16" rx="3" fill="#111111"/><path d="M17 22h8" stroke="#111111" stroke-width="3"/><path d="M22 17l5 5-5 5" fill="none" stroke="#111111" stroke-width="3"/></svg>
+      <div style="font:700 20px var(--sans);margin:10px 0 6px">Live range migration</div><div class="small">Move key ranges between shards while the cluster stays online.</div></div>
+  </div>
+  <div class="foot"><span>Sharded-Docstore</span><span>3 / 15</span></div>
+  <aside class="notes">We had six objectives: partition data by key range, replicate every shard synchronously, store data durably with a write-ahead log and snapshots, fail over automatically, answer queries that span all shards, and move key ranges between shards while the system runs. All six are implemented and covered by tests, including crash-injection tests. Here is how they fit together.</aside>
+</section>
+
+<!-- ============================ 4. ARCHITECTURE ============================ -->
+<section class="slide" data-title="Architecture">
+  <div class="kicker">03 · Architecture</div>
+  <h2>Overall system architecture</h2>
+  <div class="row" style="gap:22px;margin-top:10px">
+    <svg width="880" height="560" viewBox="0 0 880 560" style="flex:none">
+      <defs>
+        <marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker>
+        <marker id="a4g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker>
+      </defs>
+      <rect x="330" y="0" width="220" height="44" rx="12" fill="#ffffff" stroke="#777777"/>
+      <text x="440" y="27" fill="#333333" font-size="15" font-weight="600" text-anchor="middle">Client · curl / CLI / Python SDK</text>
+      <path d="M440 44V78" stroke="#111111" stroke-width="1.8" marker-end="url(#a4)"/>
+      <text x="452" y="66" fill="#777777" font-size="12">HTTP + X-Api-Key</text>
+      <rect x="300" y="80" width="280" height="56" rx="12" fill="#efefef" stroke="#111111" stroke-width="1.6"/>
+      <text x="440" y="104" fill="#111111" font-size="17" font-weight="700" text-anchor="middle">Router  :8000</text>
+      <text x="440" y="124" fill="#333333" font-size="12" text-anchor="middle">stateless · route by doc_id · scatter-gather</text>
+      <g stroke="#111111" stroke-width="1.6" fill="none" marker-end="url(#a4)"><path d="M380 136L150 190"/><path d="M440 136V190"/><path d="M500 136L730 190"/></g>
+      <g font-size="13" text-anchor="middle">
+        <g transform="translate(40,192)">
+          <rect width="220" height="200" rx="16" fill="#f3f3f3" stroke="#c8c8c8" stroke-dasharray="5 4"/>
+          <text x="110" y="24" fill="#777777" font-weight="700">shard0 · [0, S₁)</text>
+          <rect x="30" y="38" width="160" height="50" rx="10" fill="#efefef" stroke="#111111"/><text x="110" y="60" fill="#111111" font-weight="600">Primary</text><text x="110" y="78" fill="#777777" font-size="11">:8200 · writes + WAL</text>
+          <path d="M110 88V122" stroke="#111111" stroke-width="1.8" marker-end="url(#a4)"/><text x="122" y="110" fill="#111111" font-size="11" text-anchor="start">sync replicate</text>
+          <rect x="30" y="126" width="160" height="50" rx="10" fill="#ffffff" stroke="#111111"/><text x="110" y="148" fill="#333333" font-weight="600">Follower</text><text x="110" y="166" fill="#777777" font-size="11">:8201 · replica + WAL</text>
+        </g>
+        <g transform="translate(330,192)">
+          <rect width="220" height="200" rx="16" fill="#f3f3f3" stroke="#c8c8c8" stroke-dasharray="5 4"/>
+          <text x="110" y="24" fill="#777777" font-weight="700">shard1 · [S₁, S₂)</text>
+          <rect x="30" y="38" width="160" height="50" rx="10" fill="#efefef" stroke="#111111"/><text x="110" y="60" fill="#111111" font-weight="600">Primary</text><text x="110" y="78" fill="#777777" font-size="11">:8202 · writes + WAL</text>
+          <path d="M110 88V122" stroke="#111111" stroke-width="1.8" marker-end="url(#a4)"/><text x="122" y="110" fill="#111111" font-size="11" text-anchor="start">sync replicate</text>
+          <rect x="30" y="126" width="160" height="50" rx="10" fill="#ffffff" stroke="#111111"/><text x="110" y="148" fill="#333333" font-weight="600">Follower</text><text x="110" y="166" fill="#777777" font-size="11">:8203 · replica + WAL</text>
+        </g>
+        <g transform="translate(620,192)">
+          <rect width="220" height="200" rx="16" fill="#f3f3f3" stroke="#c8c8c8" stroke-dasharray="5 4"/>
+          <text x="110" y="24" fill="#777777" font-weight="700">shard2 · [S₂, 2⁶³)</text>
+          <rect x="30" y="38" width="160" height="50" rx="10" fill="#efefef" stroke="#111111"/><text x="110" y="60" fill="#111111" font-weight="600">Primary</text><text x="110" y="78" fill="#777777" font-size="11">:8204 · writes + WAL</text>
+          <path d="M110 88V122" stroke="#111111" stroke-width="1.8" marker-end="url(#a4)"/><text x="122" y="110" fill="#111111" font-size="11" text-anchor="start">sync replicate</text>
+          <rect x="30" y="126" width="160" height="50" rx="10" fill="#ffffff" stroke="#111111"/><text x="110" y="148" fill="#333333" font-weight="600">Follower</text><text x="110" y="166" fill="#777777" font-size="11">:8205 · replica + WAL</text>
+        </g>
+      </g>
+      <g stroke="#111111" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a4g)" marker-start="url(#a4g)"><path d="M150 396V444"/><path d="M440 396V444"/><path d="M730 396V444"/></g>
+      <text x="452" y="424" fill="#333333" font-size="12">register · heartbeat · lease · promote</text>
+      <rect x="40" y="448" width="800" height="100" rx="14" fill="#ffffff" stroke="#111111" stroke-width="1.6"/>
+      <text x="440" y="476" fill="#111111" font-size="17" font-weight="700" text-anchor="middle">Coordinator  :8100</text>
+      <g font-size="13" fill="#333333" text-anchor="middle">
+        <rect x="70" y="492" width="130" height="36" rx="18" fill="#f3f3f3" stroke="#c8c8c8"/><text x="135" y="515">Shard map</text>
+        <rect x="215" y="492" width="130" height="36" rx="18" fill="#f3f3f3" stroke="#c8c8c8"/><text x="280" y="515">Heartbeats</text>
+        <rect x="360" y="492" width="160" height="36" rx="18" fill="#f3f3f3" stroke="#c8c8c8"/><text x="440" y="515">Leases · terms</text>
+        <rect x="535" y="492" width="130" height="36" rx="18" fill="#f3f3f3" stroke="#c8c8c8"/><text x="600" y="515">Failover</text>
+        <rect x="680" y="492" width="130" height="36" rx="18" fill="#f3f3f3" stroke="#c8c8c8"/><text x="745" y="515">Migration</text>
+      </g>
+    </svg>
+    <div class="col" style="flex:1;gap:12px;padding-top:6px">
+      <div class="card" style="padding:12px 16px"><div class="big hl">1</div><div class="small">Router</div></div>
+      <div class="card" style="padding:12px 16px"><div class="big" style="color:var(--violet)">1</div><div class="small">Coordinator</div></div>
+      <div class="card" style="padding:12px 16px"><div class="big">3</div><div class="small">Logical shards</div></div>
+      <div class="card" style="padding:12px 16px"><div class="big" style="color:var(--teal)">6</div><div class="small">Storage nodes (3 primary + 3 follower)</div></div>
+      <div class="card" style="padding:12px 16px;border-color:var(--cyan)"><div class="big amb">8</div><div class="small">Docker containers in total</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>All containers run on one Docker host · only :8000 and :8100 published (localhost)</span><span>4 / 15</span></div>
+  <aside class="notes">Clients only talk to the router. It holds no data; it looks up which shard owns a document ID and forwards the request. Below are three shards, each with one primary that accepts writes and one follower that keeps a synchronous copy. The coordinator owns the shard map, receives heartbeats, grants leases, and runs failover and migration. In Docker that is exactly eight containers: one router, one coordinator and six storage nodes, all on one host.</aside>
+</section>
+
+<!-- ============================ 5. SHARDING ============================ -->
+<section class="slide" data-title="Sharding">
+  <div class="kicker">04 · Sharding</div>
+  <h2>Range-based sharding on <span class="mono hl" style="font-size:32px">doc_id</span></h2>
+  <div class="sub">The 63-bit key space is split into three contiguous ranges. Each shard stores only its own range.</div>
+  <svg width="1168" height="420" viewBox="0 0 1168 420">
+    <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+    <g font-size="14" text-anchor="middle">
+      <rect x="0" y="10" width="300" height="60" rx="12" fill="#ffffff" stroke="#111111"/><text x="150" y="36" fill="#111111" font-weight="700">doc_id = 42</text><text x="150" y="56" fill="#777777" font-size="12">small key</text>
+      <rect x="434" y="10" width="300" height="60" rx="12" fill="#ffffff" stroke="#111111"/><text x="584" y="36" fill="#111111" font-weight="700">doc_id = 4,000,000,000,000,000,000</text><text x="584" y="56" fill="#777777" font-size="12">middle of key space</text>
+      <rect x="868" y="10" width="300" height="60" rx="12" fill="#ffffff" stroke="#111111"/><text x="1018" y="36" fill="#111111" font-weight="700">doc_id = 9,000,000,000,000,000,000</text><text x="1018" y="56" fill="#777777" font-size="12">near the end</text>
+    </g>
+    <g stroke="#111111" stroke-width="2" marker-end="url(#a5)"><path d="M150 70V112"/><path d="M584 70V112"/><path d="M1018 70V112"/></g>
+    <rect x="0" y="116" width="1168" height="54" rx="12" fill="#ffffff" stroke="#111111"/>
+    <text x="584" y="149" fill="#333333" font-size="17" font-weight="600" text-anchor="middle">Shard map lookup  ·  range [start, end) → shard · map_version · ownership_epoch</text>
+    <g stroke="#111111" stroke-width="2" marker-end="url(#a5)"><path d="M150 170V206"/><path d="M584 170V206"/><path d="M1018 170V206"/></g>
+    <g font-size="15" text-anchor="middle">
+      <rect x="0" y="210" width="380" height="120" rx="14" fill="#f3f3f3" stroke="#111111" stroke-width="2"/>
+      <text x="190" y="246" fill="#111111" font-size="22" font-weight="800">shard0</text><text x="190" y="274" fill="#333333" class="mono">[0, S₁)</text><text x="190" y="304" fill="#777777" font-size="13">holds doc 42</text>
+      <rect x="394" y="210" width="380" height="120" rx="14" fill="#f3f3f3" stroke="#111111" stroke-width="2"/>
+      <text x="584" y="246" fill="#111111" font-size="22" font-weight="800">shard1</text><text x="584" y="274" fill="#333333" class="mono">[S₁, S₂)</text><text x="584" y="304" fill="#777777" font-size="13">holds doc 4.0 × 10¹⁸</text>
+      <rect x="788" y="210" width="380" height="120" rx="14" fill="#f3f3f3" stroke="#111111" stroke-width="2"/>
+      <text x="978" y="246" fill="#111111" font-size="22" font-weight="800">shard2</text><text x="978" y="274" fill="#333333" class="mono">[S₂, 2⁶³)</text><text x="978" y="304" fill="#777777" font-size="13">holds doc 9.0 × 10¹⁸</text>
+    </g>
+    <text x="584" y="372" fill="#777777" font-size="14" text-anchor="middle" class="mono">S₁ = 3,074,457,345,618,258,602     S₂ = 6,148,914,691,236,517,204</text>
+    <text x="584" y="402" fill="#777777" font-size="13" text-anchor="middle">Coordinator validates: full coverage of [0, 2⁶³), no gaps, no overlaps · every topology change increments map_version</text>
+  </svg>
+  <div class="foot"><span>Ranges keep neighbouring keys together and can be moved by editing boundaries (slide 12)</span><span>5 / 15</span></div>
+  <aside class="notes">Every document has an integer ID up to two to the sixty-three. We split that space into three equal ranges, one per shard. The router finds the range containing the ID and sends the request there: document 42 goes to shard zero, a very large ID to shard one or two. Each shard stores only its own range. The coordinator checks there are no gaps or overlaps, and every map entry carries a version and an ownership epoch, which we use later for safety.</aside>
+</section>
+
+<!-- ============================ 6. REPLICATION ============================ -->
+<section class="slide" data-title="Replication">
+  <div class="kicker">05 · Replication</div>
+  <h2>Synchronous primary → follower replication</h2>
+  <div class="sub">Exactly one primary and one follower per shard. A write counts only once <b>both</b> have it on disk.</div>
+  <div class="row" style="gap:26px">
+    <svg width="720" height="420" viewBox="0 0 720 420" style="flex:none">
+      <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker>
+      <marker id="a6g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+      <rect x="10" y="40" width="250" height="300" rx="18" fill="#efefef" stroke="#111111" stroke-width="2"/>
+      <text x="135" y="76" fill="#111111" font-size="22" font-weight="800" text-anchor="middle">Primary</text>
+      <text x="135" y="100" fill="#777777" font-size="13" text-anchor="middle">handles all writes · term t</text>
+      <rect x="40" y="124" width="190" height="56" rx="10" fill="#ffffff" stroke="#c8c8c8"/><text x="135" y="148" fill="#333333" font-size="13" text-anchor="middle" font-weight="600">① append to WAL</text><text x="135" y="168" fill="#777777" font-size="12" text-anchor="middle">+ fsync</text>
+      <rect x="40" y="250" width="190" height="56" rx="10" fill="#ffffff" stroke="#111111"/><text x="135" y="274" fill="#333333" font-size="13" text-anchor="middle" font-weight="600">④ apply + COMMITTED</text><text x="135" y="294" fill="#777777" font-size="12" text-anchor="middle">reply to client</text>
+      <rect x="460" y="40" width="250" height="300" rx="18" fill="#ffffff" stroke="#111111" stroke-width="2"/>
+      <text x="585" y="76" fill="#111111" font-size="22" font-weight="800" text-anchor="middle">Follower</text>
+      <text x="585" y="100" fill="#777777" font-size="13" text-anchor="middle">replica · serves follower reads</text>
+      <rect x="490" y="124" width="190" height="80" rx="10" fill="#ffffff" stroke="#c8c8c8"/><text x="585" y="148" fill="#333333" font-size="13" text-anchor="middle" font-weight="600">② check term ≥ t</text><text x="585" y="168" fill="#777777" font-size="12" text-anchor="middle">seq = last + 1</text><text x="585" y="188" fill="#777777" font-size="12" text-anchor="middle">append to WAL + fsync</text>
+      <path d="M260 152H486" stroke="#111111" stroke-width="2.2" marker-end="url(#a6)"/>
+      <text x="373" y="142" fill="#111111" font-size="13" text-anchor="middle">replicate(term, seq, op)</text>
+      <path d="M486 260H264" stroke="#111111" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#a6g)"/>
+      <text x="373" y="250" fill="#111111" font-size="13" text-anchor="middle">③ ack(seq)</text>
+      <rect x="150" y="370" width="420" height="40" rx="20" fill="#f3f3f3" stroke="#111111"/>
+      <text x="360" y="395" fill="#333333" font-size="14" text-anchor="middle" font-weight="600">Commit point = follower has fsynced the record</text>
+    </svg>
+    <div class="col" style="flex:1">
+      <div class="lbl">Write outcomes</div>
+      <div class="card" style="border-left:4px solid var(--green)"><b class="grn">COMMITTED</b> <span class="small">· 201/200</span><div class="small">Durable on both replicas.</div></div>
+      <div class="card" style="border-left:4px solid var(--amber)"><b class="amb">OUTCOME_UNKNOWN</b> <span class="small">· 202</span><div class="small">No ack within T = 1 s. Retry with the same <span class="mono">request_id</span> — applied at most once.</div></div>
+      <div class="card" style="border-left:4px solid var(--red)"><b class="red">REJECTED</b> <span class="small">· 4xx / 503</span><div class="small">Failed a check before the WAL append. Nothing written.</div></div>
+      <div class="card"><div class="small">Follower not <span class="mono">SYNCED</span> → writes return <span class="mono">503 REPLICATION_UNAVAILABLE</span>. Durability is never relaxed.</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>Sharded-Docstore</span><span>6 / 15</span></div>
+  <aside class="notes">Each shard has exactly one primary and one follower. The primary writes the operation to its log on disk, then sends it to the follower. The follower checks the term and sequence number, writes and syncs it, and acknowledges. Only then does the primary apply it and reply committed. So a write counts once it is on the follower's disk. If the acknowledgement is late, the client gets outcome unknown and can retry with the same request ID. If the follower is down, we reject writes instead of risking data.</aside>
+</section>
+
+<!-- ============================ 7. WRITE PATH ============================ -->
+<section class="slide" data-title="Write path">
+  <div class="kicker">06 · Write path</div>
+  <h2>Life of a write: inserting a document</h2>
+  <div class="row" style="gap:20px;margin-top:6px">
+    <svg width="860" height="540" viewBox="0 0 860 540" style="flex:none">
+      <defs><marker id="a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker>
+      <marker id="a7g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+      <g font-size="14" font-weight="700" text-anchor="middle" fill="#111111">
+        <rect x="20" y="0" width="120" height="38" rx="10" fill="#ffffff" stroke="#777777"/><text x="80" y="25">Client</text>
+        <rect x="230" y="0" width="120" height="38" rx="10" fill="#efefef" stroke="#111111"/><text x="290" y="25">Router</text>
+        <rect x="460" y="0" width="140" height="38" rx="10" fill="#efefef" stroke="#111111"/><text x="530" y="25">Primary</text>
+        <rect x="700" y="0" width="140" height="38" rx="10" fill="#ffffff" stroke="#111111"/><text x="770" y="25">Follower</text>
+      </g>
+      <g stroke="#c8c8c8" stroke-dasharray="4 5"><path d="M80 38V530"/><path d="M290 38V530"/><path d="M530 38V530"/><path d="M770 38V530"/></g>
+      <g font-size="13" fill="#333333">
+        <path d="M80 72H286" stroke="#111111" stroke-width="2" marker-end="url(#a7)"/><text x="183" y="64" text-anchor="middle">① POST /doc  (JSON)</text>
+        <rect x="296" y="88" width="214" height="40" rx="8" fill="#ffffff" stroke="#111111"/><text x="403" y="104" text-anchor="middle" font-size="12">② API key · find shard by doc_id</text><text x="403" y="120" text-anchor="middle" font-size="12">attach ownership_epoch</text>
+        <path d="M290 150H526" stroke="#111111" stroke-width="2" marker-end="url(#a7)"/><text x="408" y="142" text-anchor="middle">forward to primary</text>
+        <rect x="536" y="164" width="150" height="66" rx="8" fill="#ffffff" stroke="#111111"/><text x="611" y="182" text-anchor="middle" font-size="12">lock · lease &gt; T+M</text><text x="611" y="198" text-anchor="middle" font-size="12">epoch · dedup · SYNCED</text><text x="611" y="216" text-anchor="middle" font-size="12">duplicate key?</text>
+        <rect x="536" y="242" width="150" height="40" rx="8" fill="#ffffff" stroke="#111111"/><text x="611" y="259" text-anchor="middle" font-size="12" fill="#333333">③ seq=N → WAL</text><text x="611" y="275" text-anchor="middle" font-size="12" fill="#333333">+ fsync</text>
+        <path d="M530 304H766" stroke="#111111" stroke-width="2" marker-end="url(#a7)"/><text x="648" y="296" text-anchor="middle">/internal/replicate</text>
+        <rect x="696" y="318" width="150" height="40" rx="8" fill="#ffffff" stroke="#111111"/><text x="771" y="335" text-anchor="middle" font-size="12" fill="#333333">④ term · seq check</text><text x="771" y="351" text-anchor="middle" font-size="12" fill="#333333">WAL + fsync</text>
+        <path d="M770 382H534" stroke="#111111" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a7g)"/><text x="652" y="374" text-anchor="middle" fill="#333333">⑤ ACK (seq N)</text>
+        <rect x="536" y="396" width="150" height="40" rx="8" fill="#ffffff" stroke="#111111"/><text x="611" y="413" text-anchor="middle" font-size="12" fill="#333333">⑥ apply · dedup record</text><text x="611" y="429" text-anchor="middle" font-size="12" fill="#333333">re-check lease</text>
+        <path d="M530 460H294" stroke="#111111" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a7g)"/><text x="412" y="452" text-anchor="middle" fill="#333333">201 COMMITTED</text>
+        <path d="M290 500H84" stroke="#111111" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a7g)"/><text x="187" y="492" text-anchor="middle" fill="#333333">COMMITTED · seq · meta</text>
+      </g>
+    </svg>
+    <div class="col" style="flex:1">
+      <div class="lbl">Example request</div>
+      <div class="card mono" style="font-size:13px;line-height:1.55;white-space:pre;color:#333333">{
+  <span class="hl">"request_id"</span>: "req-1",
+  <span class="hl">"document"</span>: {
+    "doc_id": 42,
+    "title": "Hello",
+    "rating": 5
+  }
+}</div>
+      <div class="card"><div class="small">All checks happen <b>before</b> the WAL append — a rejected write leaves no trace.</div></div>
+      <div class="card"><div class="small">The same <span class="mono">request_id</span> on retry returns the original result instead of inserting twice.</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>2 fsyncs per committed write (primary + follower)</span><span>7 / 15</span></div>
+  <aside class="notes">Here is one insert. The client sends a JSON document with a request ID. The router checks the API key, finds the shard, and attaches the range's epoch. The primary takes the shard lock and checks its lease, the epoch, duplicates, and that its follower is in sync. Then it logs the write, replicates it, gets the acknowledgement, applies it and returns 201 committed. Every committed write costs two disk syncs, which matters for performance.</aside>
+</section>
+
+<!-- ============================ 8. STORAGE ============================ -->
+<section class="slide" data-title="Storage">
+  <div class="kicker">07 · Storage &amp; durability</div>
+  <h2>WAL + snapshots: rebuilding state after a restart</h2>
+  <div class="card mono" style="font-size:13px;color:#333333;margin:8px 0 18px;padding:12px 16px">{"seq":42,"term":2,"op":"update","doc_id":100,"request_id":"…","payload":{…},<span class="hl">"entry_id":"&lt;sha256&gt;"</span>,<span class="amb">"crc32":…</span>}</div>
+  <svg width="1168" height="250" viewBox="0 0 1168 250">
+    <defs><marker id="a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+    <text x="0" y="18" fill="#777777" font-size="12" font-weight="700" letter-spacing="2">ON DISK</text>
+    <rect x="0" y="30" width="330" height="80" rx="12" fill="#ffffff" stroke="#111111"/>
+    <text x="165" y="60" fill="#111111" font-size="16" font-weight="700" text-anchor="middle">Snapshot @ seq 1000</text>
+    <text x="165" y="84" fill="#333333" font-size="12" text-anchor="middle">docs · term · epochs · dedup table</text>
+    <text x="165" y="100" fill="#777777" font-size="11" text-anchor="middle">temp file → fsync → rename → dir fsync</text>
+    <g font-size="12" text-anchor="middle" fill="#333333">
+      <rect x="350" y="30" width="80" height="80" rx="8" fill="#ffffff" stroke="#111111"/><text x="390" y="74">1001</text>
+      <rect x="440" y="30" width="80" height="80" rx="8" fill="#ffffff" stroke="#111111"/><text x="480" y="74">1002</text>
+      <rect x="530" y="30" width="80" height="80" rx="8" fill="#ffffff" stroke="#111111"/><text x="570" y="74">…</text>
+      <rect x="620" y="30" width="80" height="80" rx="8" fill="#ffffff" stroke="#111111"/><text x="660" y="74">1042</text>
+      <rect x="710" y="30" width="80" height="80" rx="8" fill="#ffffff" stroke="#111111" stroke-dasharray="5 4"/><text x="750" y="68" fill="#333333">torn</text><text x="750" y="84" fill="#333333">tail</text>
+    </g>
+    <text x="570" y="132" fill="#777777" font-size="12" text-anchor="middle">WAL records after the snapshot · CRC32 each · strictly consecutive seq · fsync on every append</text>
+    <path d="M400 150 L400 176 L190 176 L190 196" stroke="#111111" stroke-width="1.8" fill="none" marker-end="url(#a8)"/>
+    <path d="M165 110V196" stroke="#111111" stroke-width="1.8" marker-end="url(#a8)"/>
+    <text x="0" y="214" fill="#777777" font-size="12" font-weight="700" letter-spacing="2">IN MEMORY</text>
+    <rect x="0" y="200" width="0" height="0"/>
+    <rect x="90" y="196" width="330" height="50" rx="12" fill="#ffffff" stroke="#111111"/>
+    <text x="255" y="226" fill="#111111" font-size="15" font-weight="700" text-anchor="middle">Engine: dict + SortedDict index</text>
+    <rect x="850" y="30" width="318" height="216" rx="14" fill="#ffffff" stroke="#c8c8c8"/>
+    <text x="870" y="58" fill="#111111" font-size="13" font-weight="700" letter-spacing="1">RECOVERY ON RESTART</text>
+    <g font-size="14" fill="#333333">
+      <text x="870" y="90">1 · load latest snapshot</text>
+      <text x="870" y="118">2 · replay WAL with seq &gt; 1000</text>
+      <text x="870" y="146">3 · truncate incomplete last line</text>
+      <text x="870" y="174" fill="#333333">4 · CRC error / seq gap → refuse</text>
+      <text x="870" y="202">5 · rebuild index + dedup table</text>
+      <text x="870" y="230" fill="#333333">6 · rejoin as <tspan font-weight="700">follower</tspan></text>
+    </g>
+  </svg>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px">
+    <div class="card"><b class="amb">fsync every append</b><div class="small">A write is durable on this node before it is acknowledged.</div></div>
+    <div class="card"><b style="color:var(--violet)">Atomic snapshots</b><div class="small">Every 1,000 ops or 60 s; then safe WAL compaction (never past commit or follower ack).</div></div>
+    <div class="card"><b class="red">Fail-stop on I/O error</b><div class="small">If a disk write fails, the node stops serving so the coordinator fails over.</div></div>
+    <div class="card"><b class="hl">Dedup table persisted</b><div class="small">Last 100k request ids / 10 min, kept in snapshots and rebuilt from the WAL.</div></div>
+  </div>
+  <div class="foot"><span>storage/wal.py · storage/snapshot.py · storage/engine.py</span><span>8 / 15</span></div>
+  <aside class="notes">Each node keeps documents in memory, with a SortedDict index for range scans. Durability comes from the write-ahead log: one JSON line per operation with a sequence number, a SHA-256 identity and a CRC32 checksum, synced on every append. Every thousand operations or sixty seconds we write an atomic snapshot. On restart the node loads the snapshot and replays newer log records. A half-written last line is cut off; real corruption makes the node refuse to start.</aside>
+</section>
+
+<!-- ============================ 9. QUERY ============================ -->
+<section class="slide" data-title="Queries">
+  <div class="kicker">08 · Distributed queries</div>
+  <h2>Scatter-gather query processing</h2>
+  <div class="row" style="gap:24px;margin-top:6px">
+    <svg width="720" height="540" viewBox="0 0 720 540" style="flex:none">
+      <defs><marker id="a9" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+      <rect x="110" y="0" width="500" height="44" rx="12" fill="#ffffff" stroke="#777777"/>
+      <text x="360" y="27" fill="#111111" font-size="13" text-anchor="middle" class="mono">POST /query {"rating":{"$gte":4}} sort · skip · limit</text>
+      <path d="M360 44V70" stroke="#111111" stroke-width="1.8" marker-end="url(#a9)"/>
+      <rect x="160" y="72" width="400" height="58" rx="12" fill="#efefef" stroke="#111111"/>
+      <text x="360" y="96" fill="#111111" font-size="16" font-weight="700" text-anchor="middle">Router</text>
+      <text x="360" y="116" fill="#333333" font-size="12" text-anchor="middle">validate filter · pick relevant shards</text>
+      <g stroke="#111111" stroke-width="1.8" fill="none" marker-end="url(#a9)"><path d="M280 130L110 192"/><path d="M360 130V192"/><path d="M440 130L610 192"/></g>
+      <text x="500" y="164" fill="#777777" font-size="12">parallel</text>
+      <g text-anchor="middle">
+        <g transform="translate(20,194)"><rect width="180" height="110" rx="12" fill="#f3f3f3" stroke="#111111"/><text x="90" y="28" fill="#111111" font-weight="700" font-size="16">shard0</text><text x="90" y="52" fill="#333333" font-size="12">filter locally</text><text x="90" y="70" fill="#333333" font-size="12">sort</text><text x="90" y="88" fill="#333333" font-size="12">top skip+limit + count</text></g>
+        <g transform="translate(270,194)"><rect width="180" height="110" rx="12" fill="#f3f3f3" stroke="#111111"/><text x="90" y="28" fill="#111111" font-weight="700" font-size="16">shard1</text><text x="90" y="52" fill="#333333" font-size="12">filter locally</text><text x="90" y="70" fill="#333333" font-size="12">sort</text><text x="90" y="88" fill="#333333" font-size="12">top skip+limit + count</text></g>
+        <g transform="translate(520,194)"><rect width="180" height="110" rx="12" fill="#f3f3f3" stroke="#111111"/><text x="90" y="28" fill="#111111" font-weight="700" font-size="16">shard2</text><text x="90" y="52" fill="#333333" font-size="12">filter locally</text><text x="90" y="70" fill="#333333" font-size="12">sort</text><text x="90" y="88" fill="#333333" font-size="12">top skip+limit + count</text></g>
+      </g>
+      <g stroke="#111111" stroke-width="1.8" fill="none" marker-end="url(#a9)"><path d="M110 304L290 370"/><path d="M360 304V370"/><path d="M610 304L430 370"/></g>
+      <rect x="160" y="372" width="400" height="64" rx="12" fill="#efefef" stroke="#111111"/>
+      <text x="360" y="398" fill="#111111" font-size="16" font-weight="700" text-anchor="middle">Merge (heap) · de-duplicate</text>
+      <text x="360" y="420" fill="#333333" font-size="12" text-anchor="middle">global sort · skip/limit · total = Σ shard counts</text>
+      <path d="M360 436V466" stroke="#111111" stroke-width="1.8" marker-end="url(#a9)"/>
+      <rect x="230" y="468" width="260" height="44" rx="12" fill="#ffffff" stroke="#111111"/>
+      <text x="360" y="495" fill="#333333" font-size="15" font-weight="700" text-anchor="middle">Final results</text>
+    </svg>
+    <div class="col" style="flex:1">
+      <div class="card" style="border-left:4px solid var(--cyan)"><b>Direct routing</b><div class="small" style="margin-top:4px"><span class="mono">{"doc_id": 100}</span> or a <span class="mono">doc_id</span> range → only the owning shard(s) are queried.</div></div>
+      <div class="card"><b>Operators</b><div class="small" style="margin-top:4px"><span class="mono">$eq $gt $gte $lt $lte $in $and $or</span></div></div>
+      <div class="card"><b>Safety limits</b><div class="small" style="margin-top:4px">depth ≤ 5 · ≤ 50 clauses · limit ≤ 1,000 · 32 MB result budget</div></div>
+      <div class="card"><b>Partial failure</b><div class="small" style="margin-top:4px">One retry, then <span class="mono">503</span> — never a silently incomplete answer.</div></div>
+      <div class="card" style="border-color:var(--amber)"><div class="small">Measured p50: <b class="amb">0.81 ms</b> key read vs <b class="amb">2.6 ms</b> scatter-gather</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>router/scatter.py · query/*</span><span>9 / 15</span></div>
+  <aside class="notes">Queries on other fields use scatter-gather. The router validates the filter and sends it to the relevant shards in parallel. Each shard filters and sorts its own documents and returns its top results plus a count. The router merges these with a heap and applies global sorting and pagination. If the filter pins the document ID, only the owning shard is asked. In our tests a key read took about 0.8 milliseconds, a scatter-gather query about 2.6.</aside>
+</section>
+
+<!-- ============================ 10. FAILOVER ============================ -->
+<section class="slide" data-title="Failover">
+  <div class="kicker">09 · Reliability</div>
+  <h2>Failure detection and failover</h2>
+  <div class="row" style="gap:26px;margin-top:8px">
+    <svg width="560" height="560" viewBox="0 0 560 560" style="flex:none">
+      <defs><marker id="a10" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+      <g font-size="15" text-anchor="middle">
+        <rect x="60" y="0" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111" stroke-width="1.8"/><text x="280" y="28" fill="#111111" font-weight="700">Primary crashes</text><text x="280" y="48" fill="#333333" font-size="12">heartbeats (every H = 1 s) stop</text>
+        <path d="M280 62V90" stroke="#111111" stroke-width="1.8" marker-end="url(#a10)"/>
+        <rect x="60" y="92" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="280" y="120" fill="#111111" font-weight="700">Coordinator detects silence ≥ D = 5 s</text><text x="280" y="140" fill="#333333" font-size="12">stops renewing the shard's lease</text>
+        <path d="M280 154V182" stroke="#111111" stroke-width="1.8" marker-end="url(#a10)"/>
+        <rect x="60" y="184" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="280" y="212" fill="#111111" font-weight="700">Check follower is SYNCED and not behind</text><text x="280" y="232" fill="#333333" font-size="12">otherwise refuse (could lose writes)</text>
+        <path d="M280 246V274" stroke="#111111" stroke-width="1.8" marker-end="url(#a10)"/>
+        <rect x="60" y="276" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="280" y="304" fill="#111111" font-weight="700">Wait: old lease (L = 3 s) expired + M = 0.5 s</text><text x="280" y="324" fill="#333333" font-size="12">old primary can no longer read or write</text>
+        <path d="M280 338V366" stroke="#111111" stroke-width="1.8" marker-end="url(#a10)"/>
+        <rect x="60" y="368" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="280" y="396" fill="#111111" font-weight="700">Durable intent · term + 1 · epochs + 1</text><text x="280" y="416" fill="#333333" font-size="12">persist shard map (map_version + 1)</text>
+        <path d="M280 430V458" stroke="#111111" stroke-width="1.8" marker-end="url(#a10)"/>
+        <rect x="60" y="460" width="440" height="62" rx="14" fill="#ffffff" stroke="#111111" stroke-width="1.8"/><text x="280" y="488" fill="#111111" font-weight="700">Follower promoted → new primary</text><text x="280" y="508" fill="#333333" font-size="12">reads OK · writes 503 until a follower rejoins (degraded)</text>
+      </g>
+    </svg>
+    <div class="col" style="flex:1">
+      <div class="lbl">Why no split-brain?</div>
+      <div class="card" style="border-left:4px solid var(--amber)"><b class="amb">Lease</b><div class="small">A primary serves only while its lease is valid. The new primary appears only after the old lease is dead → no stale reads.</div></div>
+      <div class="card" style="border-left:4px solid var(--violet)"><b style="color:var(--violet)">Term (per shard)</b><div class="small">Follower rejects replication from an older term → a deposed primary can never commit a write.</div></div>
+      <div class="card" style="border-left:4px solid var(--cyan)"><b class="hl">Ownership epoch (per range)</b><div class="small">Every routed write carries the epoch; it must match exactly → writes routed with an old map are fenced.</div></div>
+      <div class="card"><div class="small">Timing rules checked at startup: <span class="mono hl">H &lt; L &lt; D</span> and <span class="mono hl">T + M &lt; L − H</span></div></div>
+    </div>
+  </div>
+  <div class="foot"><span>coordinator/coordinator.py · trigger_failover()</span><span>10 / 15</span></div>
+  <aside class="notes">Primaries send a heartbeat every second, renewing a three-second lease. When a primary crashes, after five seconds of silence the coordinator declares it failed. It checks the follower is in sync, waits until the old lease has expired plus a margin, increases the term and epochs durably, and promotes the follower. Three things prevent two primaries: the lease stops the old one serving first, the term makes the follower reject its writes, and the epoch rejects requests routed with an old map.</aside>
+</section>
+
+<!-- ============================ 11. RECOVERY ============================ -->
+<section class="slide" data-title="Recovery">
+  <div class="kicker">10 · Reliability</div>
+  <h2>Recovery: the old primary rejoins</h2>
+  <div class="row" style="gap:26px;margin-top:8px">
+    <svg width="600" height="560" viewBox="0 0 600 560" style="flex:none">
+      <defs><marker id="a11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+      <g font-size="15" text-anchor="middle">
+        <rect x="40" y="0" width="520" height="62" rx="14" fill="#ffffff" stroke="#777777"/><text x="300" y="28" fill="#111111" font-weight="700">Old primary restarts</text><text x="300" y="48" fill="#777777" font-size="12">recovers snapshot + WAL from its own disk</text>
+        <path d="M300 62V90" stroke="#111111" stroke-width="1.8" marker-end="url(#a11)"/>
+        <rect x="40" y="92" width="520" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="300" y="120" fill="#111111" font-weight="700">Registers as a follower</text><text x="300" y="140" fill="#777777" font-size="12">coordinator tells the new primary its address</text>
+        <path d="M300 154V182" stroke="#111111" stroke-width="1.8" marker-end="url(#a11)"/>
+        <rect x="40" y="184" width="520" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="300" y="212" fill="#111111" font-weight="700">Compares WAL with the new primary</text><text x="300" y="232" fill="#333333" font-size="12">entries matched on full SHA-256 identity → divergence point</text>
+        <path d="M300 246V274" stroke="#111111" stroke-width="1.8" marker-end="url(#a11)"/>
+        <rect x="40" y="276" width="520" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="300" y="304" fill="#111111" font-weight="700">Truncates divergent, uncommitted tail</text><text x="300" y="324" fill="#333333" font-size="12">entries that never reached the follower's disk</text>
+        <path d="M300 338V366" stroke="#111111" stroke-width="1.8" marker-end="url(#a11)"/>
+        <rect x="40" y="368" width="520" height="62" rx="14" fill="#ffffff" stroke="#111111"/><text x="300" y="396" fill="#111111" font-weight="700">Catches up from the new primary</text><text x="300" y="416" fill="#333333" font-size="12">missing log entries, or a full snapshot if compacted</text>
+        <path d="M300 430V458" stroke="#111111" stroke-width="1.8" marker-end="url(#a11)"/>
+        <rect x="40" y="460" width="520" height="62" rx="14" fill="#ffffff" stroke="#111111" stroke-width="1.8"/><text x="300" y="488" fill="#111111" font-weight="700">Healthy SYNCED follower</text><text x="300" y="508" fill="#333333" font-size="12">degraded mode ends · writes resume</text>
+      </g>
+    </svg>
+    <div class="col" style="flex:1">
+      <div class="lbl">Why not primary again?</div>
+      <div class="card"><b>Its log may hold writes that were never committed</b><div class="small">They reached its disk but not the follower's. They must be discarded, not served.</div></div>
+      <div class="card"><b>Someone else already has authority</b><div class="small">A new primary exists under a higher term; only the coordinator grants leases.</div></div>
+      <div class="card"><b>No lost acknowledged writes</b><div class="small">Truncated entries were never confirmed as COMMITTED; clients that got <span class="mono">OUTCOME_UNKNOWN</span> retry with the same <span class="mono">request_id</span>.</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>shard/app.py · resync_with_primary() · /internal/divergence</span><span>11 / 15</span></div>
+  <aside class="notes">When the crashed primary returns, it never resumes as primary by itself; its log may contain writes that never reached the follower. It registers as a follower, compares its log with the new primary entry by entry, and cuts off everything after the last match. Those entries were never confirmed to any client, so nothing acknowledged is lost. It then catches up and becomes a synced follower, and the shard accepts writes again.</aside>
+</section>
+
+<!-- ============================ 12. MIGRATION ============================ -->
+<section class="slide" data-title="Migration">
+  <div class="kicker">11 · Live migration</div>
+  <h2>Moving a key range between shards — online</h2>
+  <div class="sub">Operator: <span class="mono">POST /admin/migrate {"from_shard":"shard0","to_shard":"shard1","range":{…}}</span></div>
+  <svg width="1168" height="300" viewBox="0 0 1168 300">
+    <defs><marker id="a12" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L10,5L0,10z" fill="#111111"/></marker></defs>
+    <rect x="0" y="0" width="420" height="26" rx="6" fill="#f3f3f3"/><text x="210" y="18" fill="#333333" font-size="12" text-anchor="middle" font-weight="600">source serves reads + writes · copy is invisible on destination</text>
+    <rect x="432" y="0" width="420" height="26" rx="6" fill="#f3f3f3"/><text x="642" y="18" fill="#333333" font-size="12" text-anchor="middle" font-weight="600">writes paused (router retries RANGE_PAUSED) · reads continue</text>
+    <rect x="864" y="0" width="304" height="26" rx="6" fill="#f3f3f3"/><text x="1016" y="18" fill="#333333" font-size="12" text-anchor="middle" font-weight="600">destination owns the range</text>
+    <g font-size="13" font-weight="700" text-anchor="middle">
+      <rect x="0" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#777777"/><text x="62" y="90" fill="#111111">PLANNED</text>
+      <rect x="148" y="50" width="124" height="70" rx="12" fill="#efefef" stroke="#111111"/><text x="210" y="82" fill="#111111">SNAPSHOT</text><text x="210" y="100" fill="#111111">COPY</text>
+      <rect x="296" y="50" width="124" height="70" rx="12" fill="#efefef" stroke="#111111"/><text x="358" y="90" fill="#111111">CATCHUP</text>
+      <rect x="444" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#111111"/><text x="506" y="90" fill="#111111">PAUSE</text>
+      <rect x="592" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#111111"/><text x="654" y="82" fill="#111111">FINAL</text><text x="654" y="100" fill="#111111">CATCHUP</text>
+      <rect x="740" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#111111"/><text x="802" y="90" fill="#111111">VERIFY</text>
+      <rect x="888" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#111111" stroke-width="2.5"/><text x="950" y="90" fill="#111111">CUTOVER</text>
+      <rect x="1036" y="50" width="124" height="70" rx="12" fill="#ffffff" stroke="#111111"/><text x="1098" y="90" fill="#111111">CLEANUP</text>
+    </g>
+    <g stroke="#111111" stroke-width="1.8" marker-end="url(#a12)"><path d="M124 85H144"/><path d="M272 85H292"/><path d="M420 85H440"/><path d="M568 85H588"/><path d="M716 85H736"/><path d="M864 85H884"/><path d="M1012 85H1032"/></g>
+    <g font-size="12" fill="#777777" text-anchor="middle">
+      <text x="210" y="142">pages of 500 docs</text><text x="210" y="158">via doc_id cursor</text>
+      <text x="358" y="142">replay source WAL</text><text x="358" y="158">until lag ≤ 2</text>
+      <text x="506" y="142">source rejects</text><text x="506" y="158">writes to range</text>
+      <text x="654" y="142">apply remaining</text><text x="654" y="158">entries</text>
+      <text x="802" y="142">SHA-256 checksum</text><text x="802" y="158">source = dest?</text>
+      <text x="950" y="142">map flip: epoch+1</text><text x="950" y="158">map_version+1</text>
+      <text x="1098" y="142">source releases</text><text x="1098" y="158">+ purges copy</text>
+    </g>
+    <path d="M950 168V196" stroke="#111111" stroke-width="1.5"/>
+    <rect x="770" y="198" width="360" height="54" rx="12" fill="#ffffff" stroke="#111111"/>
+    <text x="950" y="222" fill="#333333" font-size="14" font-weight="700" text-anchor="middle">Commit point — durable shard map</text>
+    <text x="950" y="241" fill="#777777" font-size="12" text-anchor="middle">after it, the migration only rolls forward</text>
+    <path d="M802 168 L802 196 L640 196 L640 214" stroke="#111111" stroke-width="1.5" fill="none" stroke-dasharray="5 4" marker-end="url(#a12)"/>
+    <rect x="400" y="216" width="340" height="54" rx="12" fill="#ffffff" stroke="#111111"/>
+    <text x="570" y="240" fill="#333333" font-size="14" font-weight="700" text-anchor="middle">Failure before cutover → ABORTING</text>
+    <text x="570" y="259" fill="#333333" font-size="12" text-anchor="middle">unpause source · purge destination staging</text>
+    </svg>
+  <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:14px;margin-top:-18px">
+    <div class="card" style="display:flex;flex-direction:column;justify-content:center"><div class="lbl">Measured (benchmark)</div><div class="small" style="margin-top:4px">Write pause stays tiny while the range grows 10×; checksum verified in every run.</div></div>
+    <div class="card"><div class="lbl">500 docs</div><div class="big amb" style="font-size:28px;margin-top:6px">44.5 ms</div><div class="small">pause · total 5.6 s</div></div>
+    <div class="card"><div class="lbl">2,000 docs</div><div class="big amb" style="font-size:28px;margin-top:6px">55.0 ms</div><div class="small">pause · total 22.4 s</div></div>
+    <div class="card"><div class="lbl">5,000 docs</div><div class="big amb" style="font-size:28px;margin-top:6px">65.5 ms</div><div class="small">pause · total 55.9 s</div></div>
+  </div>
+  <div class="foot"><span>coordinator/migration.py · MigrationManager</span><span>12 / 15</span></div>
+  <aside class="notes">Live migration moves a key range between shards while the cluster runs. The source copies the range in pages, invisible on the destination. Catch-up replays writes made during the copy. Then writes to that range pause briefly while the router retries them, the last entries are applied, and SHA-256 checksums are compared. If they match, the coordinator flips the shard map; that is the commit point. Our measured write pause was only 44 to 65 milliseconds.</aside>
+</section>
+
+<!-- ============================ 13. RESULTS ============================ -->
+<section class="slide" data-title="Results">
+  <div class="kicker">12 · Implementation &amp; results</div>
+  <h2>Implementation and measured results</h2>
+  <div class="row" style="gap:20px;margin-top:8px">
+    <div class="col" style="width:300px;flex:none;gap:12px">
+      <div class="card"><div class="lbl" style="margin-bottom:8px">Stack</div>
+        <span class="chip">Python 3.11</span><span class="chip">asyncio</span><span class="chip">FastAPI · Uvicorn</span><span class="chip">HTTPX</span><span class="chip">Pydantic</span><span class="chip">sortedcontainers</span><span class="chip">Docker Compose</span><span class="chip">pytest</span></div>
+      <div class="card"><div class="lbl" style="margin-bottom:6px">Code &amp; tests</div><div class="small">~12k lines in <span class="mono">src/docstore</span><br><b class="grn">440 passed</b>, 1 skipped (Docker smoke test)<br>unit · integration · crash-injection · security</div></div>
+      <div class="card" style="border-color:#f3f3f3"><div class="lbl" style="margin-bottom:6px;color:var(--amber)">How measured</div><div class="small">All components in one process (in-memory ASGI transport), real disk <span class="mono">fsync</span>. No network latency. Throughput workload hit one shard.</div></div>
+    </div>
+    <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:14px">
+      <div class="card" style="padding:12px 14px"><div class="lbl">Throughput · 70% read / 30% write</div><svg id="ch1" width="380" height="200"></svg></div>
+      <div class="card" style="padding:12px 14px"><div class="lbl">Query latency p50 (ms)</div><svg id="ch2" width="380" height="200"></svg></div>
+      <div class="card" style="padding:12px 14px"><div class="lbl">Failover · 5 runs (scripted, D = 0.6 s)</div><svg id="ch3" width="380" height="200"></svg></div>
+      <div class="card" style="padding:12px 14px"><div class="lbl">Migration write pause (ms)</div><svg id="ch4" width="380" height="200"></svg></div>
+    </div>
+  </div>
+  <div class="foot"><span>Source: results/*.json (bench/runner.py)</span><span>13 / 15</span></div>
+  <aside class="notes">We used Python 3.11, asyncio and FastAPI, about twelve thousand lines, deployed with Docker Compose and tested with pytest: 440 tests pass. The benchmarks run all components in one process with real disk syncs but no network. Throughput stays around 70 to 90 operations per second because writes need two disk syncs and are serialized per shard. Key reads are under a millisecond, failover took 628 milliseconds including a 600 millisecond detection timeout, and migration pauses stay below 66 milliseconds.</aside>
+</section>
+
+<!-- ============================ 14. DEMO ============================ -->
+<section class="slide" data-title="Demo">
+  <div class="kicker">13 · Demonstration</div>
+  <h2>Demonstration and testing</h2>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:240px 240px;gap:16px;margin-top:14px">
+    <div class="card ph"><div class="phn">1</div><div class="pht">Docker containers running</div><div class="phd">docker compose ps · 8 healthy containers</div></div>
+    <div class="card ph"><div class="phn">2</div><div class="pht">Document insertion</div><div class="phd">POST /doc → 201 COMMITTED</div></div>
+    <div class="card ph"><div class="phn">3</div><div class="pht">Document retrieval</div><div class="phd">GET /doc/42 · served_by: primary</div></div>
+    <div class="card ph"><div class="phn">4</div><div class="pht">Follower read</div><div class="phd">?read_mode=follower · replication_lag</div></div>
+    <div class="card ph"><div class="phn">5</div><div class="pht">Query results</div><div class="phd">POST /query · merged across shards</div></div>
+    <div class="card ph"><div class="phn">6</div><div class="pht">Cluster status / failover</div><div class="phd">/admin/status · new primary, term + 1</div></div>
+  </div>
+  <style>
+    .ph{border:2px dashed #b5b5b5;background:#fafafa;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative}
+    .phn{position:absolute;left:14px;top:12px;font:800 15px var(--sans);color:var(--cyan)}
+    .pht{font:700 18px var(--sans);margin-bottom:6px}
+    .phd{font:12px var(--mono);color:var(--dim)}
+    .ph::before{content:"SCREENSHOT PLACEHOLDER";font:600 11px var(--sans);letter-spacing:.16em;color:#777777;margin-bottom:12px}
+  </style>
+  <div class="foot"><span>Tests: 440 passed · 1 skipped — make test / make test-fault</span><span>14 / 15</span></div>
+  <aside class="notes">Here is the system running: the eight containers, an insert returning committed, a read from the primary, a follower read showing its lag, a query merged across shards, and the cluster status after a primary was stopped, showing the follower promoted under a new term. Behind this are over four hundred tests, including crashes at five points in the write path.</aside>
+</section>
+
+<!-- ============================ 15. CONCLUSION ============================ -->
+<section class="slide" data-title="Conclusion">
+  <div class="kicker">14 · Conclusion</div>
+  <h2>What we built — and what comes next</h2>
+  <div class="row" style="gap:22px;margin-top:14px">
+    <div class="card" style="flex:1.1">
+      <div class="lbl" style="margin-bottom:12px;color:var(--green)">Achieved</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:16px">
+        <div><span class="grn">✔</span> Distributed document storage</div><div><span class="grn">✔</span> Range-based sharding</div>
+        <div><span class="grn">✔</span> Synchronous replication</div><div><span class="grn">✔</span> Durable WAL storage</div>
+        <div><span class="grn">✔</span> Failover &amp; recovery</div><div><span class="grn">✔</span> Distributed queries</div>
+        <div><span class="grn">✔</span> Live range migration</div><div><span class="grn">✔</span> Idempotent writes · fencing</div>
+      </div>
+    </div>
+    <div class="card" style="flex:.9">
+      <div class="lbl" style="margin-bottom:12px;color:var(--amber)">Future work</div>
+      <div style="display:flex;flex-direction:column;gap:9px;font-size:16px">
+        <div><span class="amb">→</span> Replicated coordinator (no single point of failure)</div>
+        <div><span class="amb">→</span> Automatic shard addition</div>
+        <div><span class="amb">→</span> Automatic load balancing</div>
+        <div><span class="amb">→</span> More replicas · quorum writes</div>
+        <div><span class="amb">→</span> Distributed transactions</div>
+      </div>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:100px">
+    <div style="font:800 54px/1 var(--sans);letter-spacing:-.01em">Thank You <span class="hl">–</span> Questions?</div>
+    <div style="margin-top:14px;color:var(--muted);font-size:15px">Team 50 · Sharded-Docstore</div>
+  </div>
+  <div class="foot"><span>Sharded-Docstore</span><span>15 / 15</span></div>
+  <aside class="notes">To conclude, we built a working distributed document database with range sharding, synchronous replication, a durable log, automatic failover with fencing, recovery, distributed queries and live migration. With two replicas and one coordinator, we chose safety over write availability. Future work is a replicated coordinator, more replicas with quorum writes, automatic shard addition and load balancing, and transactions. Thank you, we are happy to take questions.</aside>
+</section>
+
+</div>
+<div id="notes"></div>
+<div id="hud">← → navigate · N notes · F fullscreen</div>
+
+<script>
+/* ---------- charts (data copied from results/*.json) ---------- */
+function bar(id, labels, vals, opt){
+  const svg=document.getElementById(id), W=380,H=200, L=44,B=30,T=14,R=8;
+  const max=opt.max, n=vals.length, bw=(W-L-R)/n;
+  let s='';
+  for(let i=0;i<=4;i++){const y=T+(H-T-B)*(1-i/4);s+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="#c8c8c8"/><text x="${L-6}" y="${y+4}" fill="#777777" font-size="10" text-anchor="end">${max<10?(max*i/4).toFixed(2).replace(/0$/,''):Math.round(max*i/4)}</text>`;}
+  vals.forEach((v,i)=>{const h=(H-T-B)*v/max, x=L+i*bw+bw*.18, w=bw*.64, y=H-B-h;
+    const c=(opt.colors&&opt.colors[i])||opt.color;
+    s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="${c}"/>`+
+       `<text x="${x+w/2}" y="${y-4}" fill="#333333" font-size="10.5" text-anchor="middle" font-weight="600">${opt.fmt(v)}</text>`+
+       `<text x="${x+w/2}" y="${H-B+14}" fill="#777777" font-size="10" text-anchor="middle">${labels[i]}</text>`;});
+  if(opt.xl) s+=`<text x="${(L+W)/2}" y="${H-2}" fill="#777777" font-size="10" text-anchor="middle">${opt.xl}</text>`;
+  svg.innerHTML=s;
+}
+bar('ch1',['c=1','c=5','c=10','c=25','c=50'],[90.63,77.29,73.96,73.01,70.18],{max:100,color:'#111111',fmt:v=>v.toFixed(1),xl:'client concurrency · ops/s, 0 errors'});
+bar('ch2',['key·primary','key·follower','range·1 shard','filter·3 shards'],[0.806,0.806,2.565,2.592],{max:3,colors:['#111111','#555555','#888888','#bbbbbb'],fmt:v=>v.toFixed(2),xl:'300 samples each'});
+bar('ch3',['run 1','run 2','run 3','run 4','run 5'],[625.16,628.77,630.91,631.24,625.82],{max:800,color:'#111111',fmt:v=>Math.round(v),xl:'crash → first read on new primary (ms) · mean 628.4'});
+bar('ch4',['500 docs','2,000 docs','5,000 docs'],[44.5,54.99,65.45],{max:80,color:'#111111',fmt:v=>v.toFixed(1),xl:'total time 5.6 s · 22.4 s · 55.9 s'});
+
+/* ---------- navigation ---------- */
+const slides=[...document.querySelectorAll('.slide')], deck=document.getElementById('deck'), notes=document.getElementById('notes');
+const params=new URLSearchParams(location.search);
+let cur=0;
+function fit(){ if(document.body.classList.contains('single')) return;
+  const s=Math.min(innerWidth/1280,innerHeight/720); deck.style.transform=`translate(-50%,-50%) scale(${s})`; }
+function show(i){ cur=Math.max(0,Math.min(slides.length-1,i)); slides.forEach((s,k)=>s.classList.toggle('active',k===cur));
+  const n=slides[cur].querySelector('aside.notes'); notes.innerHTML=`<b>Slide ${cur+1} · ${slides[cur].dataset.title}</b><br>`+(n?n.innerHTML:'');
+  if(!params.has('s')) history.replaceState(null,'','#'+(cur+1)); }
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' '].includes(e.key)) show(cur+1);
+  if(['ArrowLeft','PageUp'].includes(e.key)) show(cur-1);
+  if(e.key==='Home') show(0); if(e.key==='End') show(slides.length-1);
+  if(e.key==='n'||e.key==='N') notes.style.display=notes.style.display==='block'?'none':'block';
+  if(e.key==='f'||e.key==='F') document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();
+});
+addEventListener('click',e=>{ if(e.target.closest('#notes')) return; show(cur+(e.clientX>innerWidth/2?1:-1)); });
+addEventListener('resize',fit);
+if(params.has('s')){ document.body.classList.add('single'); document.getElementById('hud').style.display='none'; show(+params.get('s')-1); }
+else { fit(); show((parseInt(location.hash.slice(1))||1)-1); }
+</script>
+</body>
+</html>

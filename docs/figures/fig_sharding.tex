@@ -1,0 +1,16 @@
+% Range-based partitioning of the 63-bit doc_id key space
+\begin{tikzpicture}[font=\small]
+\def\W{14}
+\fill[blue!12]  (0,0) rectangle (\W/3,0.9);
+\fill[green!12] (\W/3,0) rectangle (2*\W/3,0.9);
+\fill[orange!14](2*\W/3,0) rectangle (\W,0.9);
+\draw[thick] (0,0) rectangle (\W,0.9);
+\draw[thick] (\W/3,0) -- (\W/3,0.9); \draw[thick] (2*\W/3,0) -- (2*\W/3,0.9);
+\node at (\W/6,0.45) {\textbf{shard0} \; $[0,\,S_1)$};
+\node at (\W/2,0.45) {\textbf{shard1} \; $[S_1,\,S_2)$};
+\node at (5*\W/6,0.45) {\textbf{shard2} \; $[S_2,\,2^{63})$};
+\foreach \x/\l in {0/$0$, \W/3/$S_1$, 2*\W/3/$S_2$, \W/$2^{63}$} { \draw (\x,0) -- (\x,-0.15); \node[below] at (\x,-0.15) {\l}; }
+\node[font=\footnotesize, align=center] at (\W/2,-1.15) {$S_1 = 3\,074\,457\,345\,618\,258\,602 \qquad S_2 = 6\,148\,914\,691\,236\,517\,204$ \qquad (half-open intervals, epoch 1, \texttt{map\_version} 1)};
+\foreach \d/\x in {42/0.5, 1000/1.4} { \draw[-{Stealth}, red!70!black] (\x,1.55) node[above, font=\scriptsize]{\texttt{doc\_id=\d}} -- (\x,0.95); }
+\draw[-{Stealth}, red!70!black] (8.2,1.55) node[above, font=\scriptsize]{\texttt{doc\_id}$=S_1+100$} -- (8.2,0.95);
+\end{tikzpicture}

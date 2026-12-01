@@ -90,7 +90,7 @@ up:              ## Start the full Docker Compose cluster
 		    .env.example > .env; \
 		echo 'Generated .env with random secrets'; \
 	fi
-	docker compose -f docker/docker-compose.yml up -d
+	docker compose -f docker/docker-compose.yml up -d --build
 
 .PHONY: down
 down:            ## Stop the Docker Compose cluster

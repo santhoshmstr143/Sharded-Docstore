@@ -1,0 +1,15 @@
+% Document insertion with synchronous replication
+\begin{tikzpicture}
+\slife{0}{Client}{-8.2} \slife{3.2}{Router}{-8.2} \slife{7.2}{Primary}{-8.2} \slife{11.6}{Follower}{-8.2}
+\smsg{0}{3.2}{-0.8}{\texttt{POST /doc} \{request\_id, document\}}
+\snote{3.3}{-1.35}{API key; body/doc size; \texttt{shard\_for(doc\_id)}}
+\smsg{3.2}{7.2}{-1.95}{\texttt{POST /doc} + \texttt{ownership\_epoch}}
+\snote{7.3}{-2.95}{acquire shard write lock; check role, lease $>T{+}M$,\\paused range, ownership, epoch match, pending\\writes, dedup table, follower \texttt{SYNCED}, duplicate key}
+\snote{7.3}{-4.0}{$seq \leftarrow$ \texttt{wal.next\_seq()}; append + \texttt{fsync}}
+\smsg{7.2}{11.6}{-4.6}{\texttt{/internal/replicate} (term, seq, op, \dots)}
+\snote{8.5}{-5.35}{term $\ge$ local; seq $=$ next;\\append + \texttt{fsync}; apply}
+\smsg[dashed]{11.6}{7.2}{-6.05}{\{status: ok, seq\}}
+\snote{7.3}{-6.65}{commit; apply to engine; dedup record; re-check lease}
+\smsg[dashed]{7.2}{3.2}{-7.3}{201 \texttt{COMMITTED}}
+\smsg[dashed]{3.2}{0}{-7.85}{201 \texttt{COMMITTED}, seq, meta}
+\end{tikzpicture}
