@@ -63,6 +63,13 @@ Every write returns strictly one of three outcomes:
 - **Guarantee:** **Linearizable Reads**.
 - **Mechanism:** Served exclusively by the primary holding a valid coordinator lease ($remaining\_lease > 0$).
 - Guarantees that any read reflects all previously acknowledged writes.
+- **Stale router map after a failover:** the router forwards the read mode to the shard
+  (`GET /doc/{id}?read_mode=primary`, or `read_mode` in the query body). A node that is not
+  primary refuses an explicit primary read with `409 NOT_PRIMARY`; the router reloads its map
+  and retries once. If the map is still stale the client gets `NOT_PRIMARY` (GET) or
+  `SHARD_UNAVAILABLE` (query) — a primary read is never silently answered by a follower
+  (`tests/integration/test_primary_read_consistency.py`). Requests that name no read mode
+  (direct callers) keep the old behaviour.
 
 ### 4.1.1 Primary reads during a range migration
 The guarantee holds through a migration because no two shards ever accept writes for the

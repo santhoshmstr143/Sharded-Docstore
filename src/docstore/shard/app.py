@@ -89,6 +89,7 @@ from docstore.common.models import (
     NodeRole,
     QueryFilter,
     QueryResponse,
+    ReadMode,
     ReadResponse,
     ReplicaState,
     ReplicationRequest,
@@ -246,6 +247,11 @@ class NodeState:
         self.http_client: httpx.AsyncClient | None = None
         self.paused_ranges: list[tuple[int, int]] = []
         self.pending_unresolved_writes: dict[str, dict[str, Any]] = {}
+        # (term, wall time) of the first successful read / freshly committed write this
+        # node served as primary in that term; reported to the coordinator in heartbeats
+        # to measure read / write restoration after a failover.
+        self.first_read_as_primary: tuple[int, float] | None = None
+        self.first_write_as_primary: tuple[int, float] | None = None
         self.allow_standalone: bool = False
         self.advertise_addr: str = ""
         # True when recovery found no metadata, snapshot or WAL at all.
@@ -280,6 +286,19 @@ class NodeState:
         if self.role != NodeRole.PRIMARY:
             return False
         return time.monotonic() < self.lease_expires_at
+
+    def note_served(self, kind: str) -> None:
+        """Remember the first successful read/write served as primary in this term."""
+        if self.role != NodeRole.PRIMARY:
+            return
+        attr = "first_read_as_primary" if kind == "read" else "first_write_as_primary"
+        current = getattr(self, attr)
+        if current is None or current[0] != self.term:
+            setattr(self, attr, (self.term, time.time()))
+
+    def first_served_in_current_term(self, kind: str) -> float | None:
+        value = self.first_read_as_primary if kind == "read" else self.first_write_as_primary
+        return value[1] if value is not None and value[0] == self.term else None
 
     def remaining_lease(self) -> float:
         if self.role != NodeRole.PRIMARY:
@@ -1670,6 +1689,7 @@ async def _execute_write(
         doc_id=doc_id,
     )
 
+    state.note_served("write")  # freshly committed (not a dedup replay)
     return WriteResponse(
         outcome=WriteOutcome.COMMITTED,
         request_id=request_id,
@@ -2012,6 +2032,20 @@ async def resync_with_primary(
 # ── App factory ───────────────────────────────────────────────────────────────
 
 
+def _reject_primary_read_on_follower(state: NodeState, read_mode: str | None) -> None:
+    """A read that explicitly asks for the primary must never be served by a follower.
+
+    The router routes primary reads with its cached shard map; after a failover that map
+    can still name the demoted node. Answering would silently serve a non-primary read,
+    so refuse with NOT_PRIMARY: the router reloads its map and retries once. Requests
+    without an explicit read_mode keep the previous behaviour.
+    """
+    if read_mode == ReadMode.PRIMARY.value and state.role != NodeRole.PRIMARY:
+        raise NotPrimary(
+            f"Node {state.node_id} is {state.role.value}; primary read refused."
+        ).to_http_exception()
+
+
 def build_app(
     settings: Settings,
     *,
@@ -2153,8 +2187,8 @@ def build_app(
                             )
                             node_logger.debug("Registration failed (will retry): %s", exc)
 
-                    if state.role != NodeRole.PRIMARY:
-                        continue
+                    # if state.role != NodeRole.PRIMARY:
+                    #     continue
                     try:
                         hb_data = {
                             "node_id": state.node_id,
@@ -2165,6 +2199,8 @@ def build_app(
                             "follower_acked_seq": state.follower_acked_seq,
                             "follower_state": state.follower_state.value,
                             "timestamp_monotonic": time.monotonic(),
+                            "first_read_at": state.first_served_in_current_term("read"),
+                            "first_write_at": state.first_served_in_current_term("write"),
                         }
                         body_b = json.dumps(hb_data, separators=(",", ":")).encode("utf-8")
                         sig = sign_request(settings.CLUSTER_SECRET, "POST", url, body_b)
@@ -2173,14 +2209,34 @@ def build_app(
                         # the reply arrived, so we can never outlive the coordinator's lease.
                         t_send = time.monotonic()
                         resp = await hb_client.post(url, content=body_b, headers=headers)
+                        # The reply describes the node as it was when the heartbeat was
+                        # SENT. A promotion / demotion may have happened while it was in
+                        # flight; a reply about an older role or term must not touch the
+                        # node's current lease or role.
+                        sent_as_primary = hb_data["role"] == NodeRole.PRIMARY.value
+                        sent_term = hb_data["term"]
+
+                        def _still_as_sent(term: Any = sent_term) -> bool:
+                            return state.role == NodeRole.PRIMARY and state.term == term
+
                         if resp.status_code == 200:
                             data = resp.json()
                             if data and "granted_at" in data and "expires_at" in data:
-                                state.lease_expires_at = t_send + lease_duration_from_grant(
-                                    data, settings.LEASE_DURATION_S
-                                )
-                            elif data is None:
-                                registered = False  # coordinator does not know us; re-register
+                                if sent_as_primary and _still_as_sent():
+                                    state.lease_expires_at = t_send + lease_duration_from_grant(
+                                        data, settings.LEASE_DURATION_S
+                                    )
+                                else:
+                                    node_logger.info(
+                                        "Ignoring lease grant for a heartbeat sent as %s in "
+                                        "term %s (now %s in term %s)",
+                                        hb_data["role"],
+                                        sent_term,
+                                        state.role.value,
+                                        state.term,
+                                    )
+                            elif data is None and hb_data["role"] == NodeRole.PRIMARY.value:
+                                registered = False  # primary not recognized; re-register
                         elif resp.status_code == 409:
                             # Step down only on an explicit stale-term fence (final report #12);
                             # any other 409 is an unrelated rejection and must not demote us.
@@ -2188,14 +2244,31 @@ def build_app(
                                 err_code = resp.json().get("error_code")
                             except Exception:
                                 err_code = None
-                            if err_code == "STALE_TERM":
+                            if err_code == "STALE_TERM" and not (
+                                sent_as_primary and _still_as_sent()
+                            ):
+                                # Stale reply: the heartbeat was sent as a follower (a
+                                # follower's term may simply lag), or the node has been
+                                # promoted to a newer term since. Never demote on it.
+                                node_logger.info(
+                                    "Ignoring 409 STALE_TERM for a heartbeat sent as %s in "
+                                    "term %s (now %s in term %s)",
+                                    hb_data["role"],
+                                    sent_term,
+                                    state.role.value,
+                                    state.term,
+                                )
+                            elif err_code == "STALE_TERM":
                                 node_logger.warning(
                                     "Heartbeat returned 409 STALE_TERM; demoting to follower"
                                 )
                                 state.lease_expires_at = 0.0  # stop serving immediately
                                 async with state.write_lock():
-                                    _persist_node_metadata(state, role=NodeRole.FOLLOWER)
-                                    state.role = NodeRole.FOLLOWER
+                                    # Re-check under the lock: a promotion to a newer term
+                                    # may have completed while we waited for it.
+                                    if _still_as_sent():
+                                        _persist_node_metadata(state, role=NodeRole.FOLLOWER)
+                                        state.role = NodeRole.FOLLOWER
                             else:
                                 node_logger.warning(
                                     "Heartbeat rejected with 409 %s; not demoting", err_code
@@ -2455,10 +2528,11 @@ def build_app(
             raise exc.to_http_exception() from exc
 
     @app.get("/doc/{doc_id}", dependencies=[Depends(client_auth)])
-    async def get_doc(doc_id: int, request: Request) -> ReadResponse:
+    async def get_doc(doc_id: int, request: Request, read_mode: str | None = None) -> ReadResponse:
         state = get_node(request)
         if not state.owns(doc_id):
             raise OutOfRange(f"doc_id={doc_id} outside owned ranges.").to_http_exception()
+        _reject_primary_read_on_follower(state, read_mode)
 
         if state.role == NodeRole.PRIMARY and not state.is_lease_valid():
             raise LeaseExpired("Primary lease has expired.").to_http_exception()
@@ -2467,6 +2541,7 @@ def build_app(
         if doc is None:
             raise NotFound(f"doc_id={doc_id} not found.").to_http_exception()
 
+        state.note_served("read")
         return ReadResponse(
             document=Document.model_validate(doc),
             meta=state.response_meta(doc_id),
@@ -2480,6 +2555,8 @@ def build_app(
         except InvalidQuery as exc:
             raise exc.to_http_exception() from exc
 
+        if "read_mode" in body.model_fields_set:
+            _reject_primary_read_on_follower(state, body.read_mode.value)
         if state.role == NodeRole.PRIMARY and not state.is_lease_valid():
             raise LeaseExpired("Primary lease has expired.").to_http_exception()
 
@@ -2551,6 +2628,7 @@ def build_app(
         total = len(sorted_docs)
         paginated = sorted_docs[body.skip : body.skip + body.limit]
 
+        state.note_served("read")
         return QueryResponse(
             documents=paginated,
             total=total,

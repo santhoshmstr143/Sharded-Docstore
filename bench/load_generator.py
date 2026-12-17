@@ -253,7 +253,9 @@ class LoadGenerator:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description="DocStore Load Generator")
-    parser.add_argument("--router-url", default=os.environ.get("ROUTER_URL", "http://127.0.0.1:8000"))
+    parser.add_argument(
+        "--router-url", default=os.environ.get("ROUTER_URL", "http://127.0.0.1:8000")
+    )
     parser.add_argument("--api-key", default=os.environ.get("CLIENT_API_KEY", "c" * 16))
     parser.add_argument("--ops", type=int, default=1000)
     parser.add_argument("--concurrency", type=int, default=10)

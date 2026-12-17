@@ -749,6 +749,7 @@ class CoordinatorService:
             self.failover_metrics.append(
                 {
                     "shard_id": shard_id,
+                    "term": new_term,
                     "crash_timestamp": crash_time
                     or (detected_at - self.settings.FAILURE_TIMEOUT_S),
                     "detection_timestamp": detected_at,
@@ -1433,6 +1434,13 @@ class CoordinatorService:
                         m["synced_timestamp"] = now_wall
                         break
 
+            # Restoration metrics: the authorized primary reports when it first served a
+            # read / committed a write in this term.
+            if hb.first_read_at is not None:
+                self.record_first_read(shard_id, hb.term, hb.first_read_at)
+            if hb.first_write_at is not None:
+                self.record_first_write(shard_id, hb.term, hb.first_write_at)
+
             # Renew lease for the authorized primary
             expires_wall = now_wall + self.settings.LEASE_DURATION_S
             expires_mono = now_mono + self.settings.LEASE_DURATION_S
@@ -1455,21 +1463,41 @@ class CoordinatorService:
 
         return None
 
-    def record_first_read(self, shard_id: str) -> None:
-        """Record the timestamp of the first successful read after failover promotion."""
-        now_wall = time.time()
-        for m in reversed(self.failover_metrics):
-            if m["shard_id"] == shard_id and m.get("first_read_timestamp") is None:
-                m["first_read_timestamp"] = now_wall
-                break
+    def record_first_read(
+        self, shard_id: str, term: int | None = None, at: float | None = None
+    ) -> None:
+        """Record the first successful read served by the new primary after a failover."""
+        self._record_first(shard_id, "first_read_timestamp", term, at)
 
-    def record_first_write(self, shard_id: str) -> None:
-        """Record the timestamp of the first successful write after failover rejoin."""
+    def record_first_write(
+        self, shard_id: str, term: int | None = None, at: float | None = None
+    ) -> None:
+        """Record the first committed write served by the new primary after a failover."""
+        self._record_first(shard_id, "first_write_timestamp", term, at)
+
+    def _record_first(self, shard_id: str, key: str, term: int | None, at: float | None) -> None:
+        """Set ``key`` on the shard's LATEST failover event, once.
+
+        * Only the most recent event of the shard is eligible: an older event is never
+          back-filled by traffic that happened after a later failover.
+        * When ``term`` is given it must be the term that event promoted to, so activity
+          from an older primary is never credited to a newer failover.
+        * ``at`` (the shard's wall clock) is clamped into [promotion, now] so clock skew
+          can neither predate the promotion nor lie in the future.
+        """
         now_wall = time.time()
-        for m in reversed(self.failover_metrics):
-            if m["shard_id"] == shard_id and m.get("first_write_timestamp") is None:
-                m["first_write_timestamp"] = now_wall
-                break
+        latest = next(
+            (m for m in reversed(self.failover_metrics) if m["shard_id"] == shard_id), None
+        )
+        if latest is None or latest.get(key) is not None:
+            return
+        if term is not None and latest.get("term") is not None and latest["term"] != term:
+            return
+        ts = now_wall if at is None else min(at, now_wall)
+        promoted = latest.get("promotion_timestamp")
+        if promoted is not None:
+            ts = max(ts, promoted)
+        latest[key] = ts
 
     # ── Status Inspection ─────────────────────────────────────────────────────
 
@@ -1512,6 +1540,8 @@ class CoordinatorService:
         for m in self.failover_metrics:
             c = dict(m)
             crash_t = m.get("crash_timestamp")
+            if crash_t and m.get("first_read_timestamp"):
+                c["read_restoration_time_s"] = round(m["first_read_timestamp"] - crash_t, 3)
             first_read_t = m.get("first_read_timestamp") or m.get("promotion_timestamp")
             if crash_t and first_read_t:
                 c["failover_time_s"] = round(first_read_t - crash_t, 3)

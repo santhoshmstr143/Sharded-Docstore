@@ -20,16 +20,17 @@ database stays online.
 2. [How it works](#how-it-works)
 3. [Requirements](#requirements)
 4. [Quick start with Docker (recommended)](#quick-start-with-docker-recommended)
-5. [Running without Docker](#running-without-docker)
-6. [Configuration: the `.env` file and environment variables](#configuration-the-env-file-and-environment-variables)
-7. [Using the database](#using-the-database)
-8. [Consistency, failover and migration in brief](#consistency-failover-and-migration-in-brief)
-9. [Testing and quality checks](#testing-and-quality-checks)
-10. [Demo and benchmarks](#demo-and-benchmarks)
-11. [Project layout](#project-layout)
-12. [Troubleshooting](#troubleshooting)
-13. [Known limitations](#known-limitations)
-14. [Further documentation](#further-documentation)
+5. [Command-line interface (`docstore`)](#command-line-interface)
+6. [Running without Docker](#running-without-docker)
+7. [Configuration: the `.env` file and environment variables](#configuration-the-env-file-and-environment-variables)
+8. [Using the database (HTTP API and Python SDK)](#using-the-database)
+9. [Consistency, failover and migration in brief](#consistency-failover-and-migration-in-brief)
+10. [Testing and quality checks](#testing-and-quality-checks)
+11. [Demo and benchmarks](#demo-and-benchmarks)
+12. [Project layout](#project-layout)
+13. [Troubleshooting](#troubleshooting)
+14. [Known limitations](#known-limitations)
+15. [Further documentation](#further-documentation)
 
 ---
 
@@ -132,8 +133,10 @@ make up
 2. Runs `docker compose -f docker/docker-compose.yml up -d`, which builds the image and starts
    the 8 containers in dependency order (coordinator → followers → primaries → router).
 
-Only the **router (`127.0.0.1:8000`)** and **coordinator (`127.0.0.1:8100`)** are published, and
-only on localhost. Shard nodes are reachable only inside the Docker network.
+All ports are published **on localhost only**: the router (`127.0.0.1:8000`), the coordinator
+(`127.0.0.1:8100`) and the six shard nodes (`127.0.0.1:8200`–`8205`, used by the CLI's
+`replication`, `node status` and `doctor` diagnostics). Clients should always go through the
+router.
 
 **3. Check it is up**
 
@@ -143,7 +146,9 @@ curl -s http://127.0.0.1:8100/health      # coordinator
 docker compose -f docker/docker-compose.yml ps
 ```
 
-**4. Try it** (the secrets live in your `.env`):
+**4. Try it.** The easiest way is the CLI — `make install`, then `make menu` (see
+[Command-line interface](#command-line-interface)). With plain `curl` (the secrets live in your
+`.env`):
 
 ```bash
 export CLIENT_API_KEY=$(grep '^CLIENT_API_KEY=' .env | cut -d= -f2-)
@@ -176,6 +181,143 @@ curl -s http://127.0.0.1:8100/admin/status -H "X-Admin-Token: $ADMIN_TOKEN"
 
 ---
 
+## Command-line interface
+
+`docstore` is the command-line client for everything: documents, queries, bulk loads, cluster
+status, health checks, replication, manual failover, live migrations, and running the tests,
+benchmarks and demos. The complete reference is [`docs/commands.md`](docs/commands.md).
+
+### Install and connect
+
+```bash
+make setup && make install       # once: creates .venv and installs the `docstore` command
+source .venv/bin/activate        # or call .venv/bin/docstore directly
+docstore --env-file .env cluster health
+```
+
+The CLI needs two secrets from the `.env` that `make up` created: `CLIENT_API_KEY` (documents and
+queries) and `ADMIN_TOKEN` (cluster administration). Either pass `--env-file .env` on every call,
+or export them once per shell:
+
+```bash
+set -a; source .env; set +a      # exports CLIENT_API_KEY, ADMIN_TOKEN, ...
+docstore cluster health
+```
+
+Without installing, `PYTHONPATH=src python -m docstore.client ...` behaves identically.
+
+### Interactive menu
+
+Run `docstore` with no arguments (or `make menu`, which adds `--env-file .env`) to get a numbered
+menu:
+
+```
+╭─ Sharded-Docstore ─────────────────────────────────────────────────────────────────────╮
+  Documents
+    1  List all documents          show every document stored across all shards
+    2  Insert a document           add a new JSON document (needs a unique doc_id)
+    3  Get a document              fetch one document by its doc_id
+    4  Update a document           replace an existing document with new JSON
+    5  Delete a document           remove a document by its doc_id
+    6  Query documents             search across all shards with a filter, sort, limit
+    7  Count matching documents    how many documents match a filter
+    8  Bulk-load from file         insert many documents from a JSON / NDJSON file
+  Cluster
+    9  Cluster status              shards, primaries, followers, terms and leases
+   10  Cluster health check        PASS/FAIL checks for router, coordinator, shards
+   11  Shard map                   which shard owns which doc_id range
+   12  Documents per shard         how documents are spread across shards
+   13  Replication status          primary vs follower sequence numbers and lag
+   14  Node status                 role, term, doc count of each shard node
+   15  Doctor (diagnose problems)  find what is broken and how to fix it
+  Admin
+   16  Migrate a key range         move a doc_id range live from one shard to another
+   17  List migrations             all past and running migrations
+   18  Migration status            progress of one migration by its id
+   19  Manual failover             promote a shard's follower to primary
+    0  Exit                        leave the menu
+╰────────────────────────────────────────────────────────────────────────────────────────╯
+Select: 1
+```
+
+Pick a number and answer the prompts. Each action prints the equivalent
+`docstore …` command before it runs (a handy way to learn the flags), and asks for confirmation
+before deleting, migrating or failing over.
+
+### Commands
+
+| Command | What it does | Needs |
+|---|---|---|
+| `insert -d JSON` / `-f FILE` | Insert a document (must contain an integer `doc_id`) | API key |
+| `get DOC_ID [--read-mode follower]` | Read a document from the primary (default) or the follower | API key |
+| `update DOC_ID -d JSON` | Replace a document | API key |
+| `delete DOC_ID` | Delete a document | API key |
+| `query -q FILTER …` | Filter, sort, page (`--skip/--limit`, `--page/--page-size`), `--all`, `--count`, `--fields` | API key |
+| `bulk-load FILE` | Load a JSON array or NDJSON file concurrently; `--report` failures, `--retry-report` them | API key |
+| `cluster status` (= `status`) | Primaries, followers, terms, leases, ranges, nodes, recent failovers with restoration times | admin token |
+| `cluster health` | PASS/WARN/FAIL checks; exit 10 if unhealthy | admin token |
+| `cluster shardmap` (= `shardmap`) | Key range → shard ownership and epochs (`--source router` for the router's copy) | admin token |
+| `cluster distribution` | Number of documents per range and shard | API key |
+| `replication [SHARD] [--check]` | Sequence numbers and lag of every primary/follower pair | admin token |
+| `node status [NODE…]` | Role, term, applied sequence, document count and lease of each shard node | API key |
+| `doctor` | End-to-end diagnosis (containers, ports, auth, leases, replication) with a fix for each problem | admin token |
+| `failover SHARD [--yes] [--force]` | Promote a shard's follower manually | admin token |
+| `migrate start/list/status/watch` | Move a key range between shards while the cluster stays online | admin token |
+| `test [SUITE]` | Run pytest suites: `fast`, `all`, `unit`, `integration`, `fault`, `security`, `cli`, `docker` | — |
+| `bench run` / `bench load` | Benchmark suite / mixed load against the running router | — |
+| `demo --yes` / `demo --in-process` | Self-verifying failover + migration demo on Docker / in one process | both |
+| `menu` | The interactive menu | — |
+
+Global options go **before** the command: `--env-file`, `--router-url`, `--coordinator-url`,
+`--api-key`, `--admin-token`, `-o auto|table|json`, `-v` (log HTTP), `--timeout`, `--node-host`.
+Every command has `--help`.
+
+### Examples
+
+```bash
+docstore insert -d '{"doc_id": 42, "title": "DistSys", "rating": 5}'
+docstore get 42                                   # primary read: sees every acknowledged write
+docstore get 42 --read-mode follower              # may lag; shows replication_lag
+docstore update 42 -d '{"title": "DistSys 2", "rating": 4}'
+docstore query -q '{"rating": {"$gte": 4}}' -s rating --sort-dir desc --limit 10
+docstore query -q '{"$or": [{"city": "Pune"}, {"age": {"$lt": 25}}]}' --fields name,city
+docstore query --all                              # every document in the database
+docstore query -q '{"rating": 5}' --count
+docstore delete 42
+docstore bulk-load dataset.json -c 16 --report failed.json
+docstore cluster status
+docstore replication --check
+docstore migrate start --from-shard shard0 --to-shard shard1 --start 1000 --end 2000 --watch
+docstore failover shard1 --yes
+docstore -o json query --all | jq length          # JSON output for scripts
+```
+
+### Output, errors and exit codes
+
+- **Output:** tables on a terminal, JSON when piped (`-o` overrides). In JSON mode stdout holds
+  only JSON; progress, hints and errors go to stderr.
+- **Errors** print the reason and a hint, e.g. for `REPLICATION_UNAVAILABLE`: *"the shard's
+  follower is not SYNCED, so writes are refused to avoid losing data; reads still work"*.
+- **Safe retries:** every write has a `request_id`. When a write fails or ends with
+  `OUTCOME_UNKNOWN`, the CLI prints `retry with --request-id <id>`; re-running with that id can
+  never apply the write twice.
+- **Exit codes:** `0` ok · `2` not found · `3` conflict · `4` auth · `5` invalid request ·
+  `6` unavailable · `7` outcome unknown · `8` partial failure · `9` operation failed ·
+  `10` unhealthy · `64` usage error · `124` timeout · `130` interrupted.
+
+### Make shortcuts
+
+| Command | Runs |
+|---|---|
+| `make install` | `pip install -e .` into `.venv` (provides `docstore`) |
+| `make menu` | `docstore --env-file .env` (interactive menu) |
+| `make health` | `docstore --env-file .env cluster health` |
+| `make doctor` | `docstore --env-file .env doctor` |
+| `make smoke` | Opt-in smoke test against the running cluster (writes and deletes one temporary document) |
+| `make live-demo` | `docstore --env-file .env demo --yes` (**pauses a primary container**) |
+
+---
+
 ## Running without Docker
 
 First install the project into a virtual environment and create your `.env`:
@@ -197,19 +339,7 @@ python -c "import secrets; print('CLIENT_API_KEY=' + secrets.token_hex(16))"
 Every process reads `.env` from the **current directory**, so run all commands from the
 repository root.
 
-### Option A — one command: `scripts/local_cluster.sh`
-
-```bash
-scripts/local_cluster.sh start     # coordinator, 6 shard nodes, router (background)
-scripts/local_cluster.sh status    # health of every process
-scripts/local_cluster.sh stop
-```
-
-It writes a shard map with the correct local addresses, starts the processes in the right
-order, waits for each to be healthy, and keeps data, logs and PID files in `data/local/`
-(override with `LOCAL_DATA_DIR`). Delete `data/local/` to start over with an empty cluster.
-
-### Option B — start each process yourself
+### Option A — start each process yourself
 
 Use this to see exactly what each process needs. Open one terminal per process, run
 `source .venv/bin/activate` in each, and stay in the repository root.
@@ -283,7 +413,7 @@ PYTHONPATH=src python -m docstore.router
 The router and the coordinator must point at the **same** shard-map file: the router re-reads
 it whenever a shard reports that its routing is stale.
 
-### Option C — no cluster at all: the demo
+### Option B — no cluster at all: the demo
 
 `make demo` runs the whole cluster **inside one Python process** and walks through loading data,
 a primary crash with automatic failover, fencing, rejoin and a live migration. No `.env` and no
@@ -335,8 +465,8 @@ Startup checks **`H < L < D`** and **`T + M < L − H`** and refuses to run othe
 
 ### 4. Per-process variables — set for each process, not in `.env`
 
-Docker Compose and `scripts/local_cluster.sh` set these for you; set them yourself only when
-starting processes by hand (Option B).
+Docker Compose sets these for you; set them yourself only when starting processes by hand
+(Option A).
 
 | Variable | Process | Default | Meaning |
 |---|---|---|---|
@@ -360,7 +490,8 @@ starting processes by hand (Option B).
 | `ROUTER_URL` (or `DOCSTORE_ROUTER_URL`) | `http://127.0.0.1:8000` | Router to send data requests to |
 | `COORDINATOR_URL` (or `DOCSTORE_COORDINATOR_URL`) | `http://127.0.0.1:8100` | Coordinator for admin commands |
 | `CLIENT_API_KEY` | — | Client API key (same value as the cluster's) |
-| `ADMIN_TOKEN` | — | Needed for `status`, `shardmap`, `migrate` |
+| `ADMIN_TOKEN` | — | Needed for `status`/`cluster`, `shardmap`, `replication`, `failover`, `migrate`, `doctor` |
+| `DOCSTORE_NODE_HOST` | — | Host the CLI uses to reach shard nodes directly (`--node-host`) |
 
 ### Example `.env`
 
@@ -479,25 +610,8 @@ curl -s -X POST http://127.0.0.1:8100/admin/migrate \
 
 ### Command-line client
 
-Install it as the `docstore` command with `pip install -e .` (inside the virtual environment),
-or run it without installing as `PYTHONPATH=src python -m docstore.client ...`. It reads
-`CLIENT_API_KEY`, `ADMIN_TOKEN`, `ROUTER_URL` and `COORDINATOR_URL` from the environment, or
-takes `--api-key`, `--admin-token`, `--router-url`, `--coordinator-url`.
-
-```bash
-docstore insert --doc '{"doc_id": 42, "title": "DistSys", "rating": 5}'
-docstore get 42 --read-mode follower
-docstore update 42 --doc '{"doc_id": 42, "title": "DistSys 2", "rating": 4}'
-docstore delete 42
-docstore query --filter '{"rating": {"$gte": 4}}' --sort-field rating --limit 10
-docstore status
-docstore shardmap
-docstore migrate --from-shard shard0 --to-shard shard1 --start 1000 --end 2000
-docstore bulk-load dataset.json
-```
-
-Writes accept `--request-id`. If a write ends with `OUTCOME_UNKNOWN`, the CLI prints its
-request id — run the same command again with `--request-id <that id>` to resolve it safely.
+See [Command-line interface](#command-line-interface) above and the full reference in
+[`docs/commands.md`](docs/commands.md).
 
 ### Python SDK
 
@@ -527,6 +641,9 @@ the same methods is also available.
   (served only while the primary holds a valid lease) see every committed write — also across
   a migration, because the old owner gives up the range before the new owner accepts any write
   (see `docs/consistency.md` §4.1.1). Follower reads may lag and report `replication_lag`.
+  A primary read is only ever answered by the current primary: if a router with an outdated
+  map sends it to a demoted node, that node replies `NOT_PRIMARY` and the router refreshes its
+  map and retries.
 - **Scope of the guarantees:** they hold for the failure model the project targets — one node
   failing at a time, a single (non-replicated) coordinator, bounded clock drift and process
   pauses shorter than the lease safety margin — and are exercised by the fault-injection tests.
@@ -545,7 +662,12 @@ the same methods is also available.
   promotes the follower. A follower that is known to be out of sync is not promoted automatically.
   The old primary later rejoins as a follower, drops any unconfirmed tail of its log, and catches
   up. A primary that simply restarts also comes back as a follower and the coordinator promotes
-  its partner.
+  its partner. A primary that receives a `STALE_TERM` reply to a heartbeat steps down only if
+  that heartbeat was sent in its current term — a late reply to an old heartbeat cannot demote
+  a freshly promoted primary.
+- **Failover metrics:** for each failover the coordinator records the detection, promotion,
+  first read served and first write committed by the new primary; `docstore cluster status`
+  shows them as `failover_s`, `read_restore_s` and `write_restore_s`.
 - **Migration:** `SNAPSHOT_COPY → CATCHUP → PAUSE → FINAL_CATCHUP → VERIFY → CUTOVER → CLEANUP →
   DONE`. Writes to the moving range pause briefly; the router retries them. Source and destination
   checksums must match before the map is switched; after the switch the migration only rolls
@@ -569,13 +691,17 @@ make typecheck        # mypy --strict
 make security         # bandit
 make audit            # pip-audit on the pinned dependencies
 make check            # lint-check + typecheck + security + audit + test-fast
+make smoke            # opt-in smoke test against the running Docker cluster
 ```
+
+The same suites are available through the CLI: `docstore test [fast|all|unit|integration|fault|security|cli|docker]`.
 
 Or run pytest directly, e.g. `.venv/bin/pytest tests/integration/test_bugs.py -v`.
 
-The suite has **441 tests**: 440 pass and 1 Docker smoke test
-(`tests/integration/test_smoke_docker.py`) is skipped unless a live cluster is running on
-`127.0.0.1:8000`. `tests/integration/test_bugs.py` holds the regression tests for the bugs fixed
+The suite has **523 tests** (522 pass, 1 opt-in smoke test is skipped by default). The Docker smoke test
+(`tests/integration/test_smoke_docker.py`) is opt-in: it is skipped unless `DOCSTORE_LIVE_SMOKE=1`
+is set (`make smoke` / `docstore --env-file .env test docker` set it), and it writes one temporary
+document with a random id and deletes it again. `tests/integration/test_bugs.py` holds the regression tests for the bugs fixed
 during the code reviews. `tests/conftest.py` contains a small, documented test-only adapter that
 upgrades the older tests' request signatures; see the comment there.
 
@@ -606,7 +732,7 @@ src/docstore/
   router/        client API, routing, scatter-gather queries, shard-map cache
   client/        Python SDK (sync + async) and the `docstore` CLI
 tests/           unit/, integration/, fault/, security/
-scripts/         demo.py, local_cluster.sh
+scripts/         demo.py (in-process demo)
 bench/           load generator, benchmark runner, plots
 docker/          docker-compose.yml, initial shard_map.json
 docs/            design and API documentation, report
@@ -626,7 +752,7 @@ docs/            design and API documentation, report
 | Writes fail with `503 REPLICATION_UNAVAILABLE` | The shard's follower is down or still catching up (e.g. right after a failover). Reads keep working; writes resume once the follower is `SYNCED`. |
 | A node returns `503 NODE_NOT_READY` / refuses to start | Its local data failed a safety check (corrupt WAL, sequence gap, or a node data directory from an older build). Check its log; for old development data, delete the node's data directory (`rm -rf data/...`, or `make reset` with Docker). |
 | A shard never gets a primary after restarting everything | Startup takes a few seconds: the coordinator waits for old leases to expire (`L + M`) and for failure detection (`D`) before promoting. Watch `GET /admin/status`. |
-| Address already in use | Another process is on 8000/8100/8200–8205; stop it (or `scripts/local_cluster.sh stop`, `make down`). |
+| Address already in use | Another process is on 8000/8100/8200–8205; stop it (or `make down`). |
 
 ---
 
@@ -663,7 +789,10 @@ docs/            design and API documentation, report
 | [`docs/failover.md`](docs/failover.md) | Failure detection, promotion, rejoin |
 | [`docs/migration.md`](docs/migration.md) | Live range migration state machine |
 | [`docs/security.md`](docs/security.md) | Authentication, threat model, limitations |
-| [`docs/REPORT.md`](docs/REPORT.md) | Evaluation results (latency, failover time, migration pause) |
+| [`docs/commands.md`](docs/commands.md) | Full `docstore` CLI reference and walkthroughs |
+| [`docs/REPORT.pdf`](docs/REPORT.pdf) ([source](docs/REPORT.tex)) | Project report: evaluation results (latency, failover time, migration pause) |
+| [`docs/Presentation.pdf`](docs/Presentation.pdf) | Presentation slides |
+| [`docs/system_requirements_and_design.pdf`](docs/system_requirements_and_design.pdf) | Original requirements and design document |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Branching and commit conventions |
 
 ---

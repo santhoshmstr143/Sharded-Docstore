@@ -483,13 +483,17 @@ def build_router_app(
         if isinstance(doc_id, bool) or doc_id < DOC_ID_MIN or doc_id > DOC_ID_MAX:
             raise OutOfRange(f"doc_id={doc_id} out of range").to_http_exception()
 
+        role = "follower" if read_mode == "follower" else "primary"
+        # The read mode travels to the shard: a node that is no longer primary rejects a
+        # primary read with NOT_PRIMARY (stale router map after failover), and
+        # _forward_request then reloads the map and retries once.
         return await _forward_request(
             request,
             doc_id=doc_id,
             method="GET",
-            path=f"/doc/{doc_id}",
+            path=f"/doc/{doc_id}?read_mode={role}",
             body_dict=None,
-            target_role=read_mode,
+            target_role=role,
         )
 
     @app.post("/query", dependencies=[Depends(_verify_client_auth)])

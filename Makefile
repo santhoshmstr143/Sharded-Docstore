@@ -70,6 +70,33 @@ test-security:   ## Run security-specific tests
 .PHONY: check
 check: lint-check typecheck security audit test-fast   ## Run all quality gates
 
+# ── CLI ──────────────────────────────────────────────────────────────────────
+DOCSTORE      := $(VENV)/bin/docstore
+
+.PHONY: install
+install:         ## Install the `docstore` CLI into the venv (editable)
+	$(PIP) install -e .
+
+.PHONY: menu
+menu:            ## Open the interactive CLI menu against the Docker cluster
+	$(DOCSTORE) --env-file .env menu
+
+.PHONY: health
+health:          ## Cluster health check (exit 10 if unhealthy)
+	$(DOCSTORE) --env-file .env -o table cluster health
+
+.PHONY: doctor
+doctor:          ## Diagnose the running cluster (containers, ports, auth, leases)
+	$(DOCSTORE) --env-file .env -o table doctor
+
+.PHONY: smoke
+smoke:           ## Opt-in smoke test against the running cluster (writes + deletes 1 doc)
+	$(DOCSTORE) --env-file .env test docker
+
+.PHONY: live-demo
+live-demo:       ## Self-verifying demo on the Docker cluster (pauses a primary!)
+	$(DOCSTORE) --env-file .env -o table demo --yes --cleanup
+
 # ── Application tasks ────────────────────────────────────────────────────────
 .PHONY: demo
 demo:            ## Run the scripted end-to-end demo

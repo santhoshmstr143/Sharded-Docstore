@@ -8,8 +8,11 @@ backoff (reusing the same request_id), and typed exceptions.
 from __future__ import annotations
 
 import os
+import threading
 import time
 import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import httpx
@@ -59,6 +62,20 @@ class OutcomeUnknownError(DocStoreClientError):
     """Operation outcome unknown (replicated append did not confirm in time)."""
 
 
+class FencedError(DocStoreClientError):
+    """Write rejected by fencing: stale term/epoch, not primary, or expired lease."""
+
+
+# Error codes a primary returns when it refuses a write because of fencing.
+FENCING_ERROR_CODES = frozenset({"STALE_TERM", "STALE_EPOCH", "NOT_PRIMARY", "LEASE_EXPIRED"})
+
+
+def normalize_node_url(addr: str) -> str:
+    """Turn a shard-map address (``host:port``) into a URL (``http://host:port``)."""
+    addr = addr.strip().rstrip("/")
+    return addr if "://" in addr else f"http://{addr}"
+
+
 def _map_error(
     status_code: int, data: dict[str, Any], request_id: str | None = None
 ) -> DocStoreClientError:
@@ -96,6 +113,8 @@ def _map_error_type(status_code: int, data: dict[str, Any]) -> DocStoreClientErr
         return ReplicationUnavailableError(msg, status_code, code)
     if status_code == 202 or code == "OUTCOME_UNKNOWN":
         return OutcomeUnknownError(msg, status_code, code)
+    if code in FENCING_ERROR_CODES:
+        return FencedError(msg, status_code, code)
 
     return DocStoreClientError(msg, status_code, code)
 
@@ -231,13 +250,17 @@ class DocStoreClient:
 
     # ── CRUD Operations ────────────────────────────────────────────────────────
 
-    def insert(self, doc: dict[str, Any], request_id: str | None = None) -> dict[str, Any]:
+    def insert(
+        self, doc: dict[str, Any], request_id: str | None = None, *, term: int | None = None
+    ) -> dict[str, Any]:
         """Insert a new document via the router.
 
         Generates a unique request_id if not provided, and reuses it on retry.
         """
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid, "document": doc}
+        payload: dict[str, Any] = {"request_id": rid, "document": doc}
+        if term is not None:
+            payload["term"] = term
         return self._request_with_retry(
             "POST",
             f"{self.router_url}/doc",
@@ -262,13 +285,17 @@ class DocStoreClient:
         doc_id: int,
         doc: dict[str, Any],
         request_id: str | None = None,
+        *,
+        term: int | None = None,
     ) -> dict[str, Any]:
         """Replace a document by ID.
 
         Generates a unique request_id if not provided, and reuses it on retry.
         """
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid, "document": doc}
+        payload: dict[str, Any] = {"request_id": rid, "document": doc}
+        if term is not None:
+            payload["term"] = term
         return self._request_with_retry(
             "PUT",
             f"{self.router_url}/doc/{doc_id}",
@@ -276,13 +303,17 @@ class DocStoreClient:
             request_id=rid,
         )
 
-    def delete(self, doc_id: int, request_id: str | None = None) -> dict[str, Any]:
+    def delete(
+        self, doc_id: int, request_id: str | None = None, *, term: int | None = None
+    ) -> dict[str, Any]:
         """Delete a document by ID.
 
         Generates a unique request_id if not provided, and reuses it on retry.
         """
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid}
+        payload: dict[str, Any] = {"request_id": rid}
+        if term is not None:
+            payload["term"] = term
         return self._request_with_retry(
             "DELETE",
             f"{self.router_url}/doc/{doc_id}",
@@ -359,6 +390,38 @@ class DocStoreClient:
             timeout=None if sync else _DEFAULT,
         )
 
+    def failover(self, shard_id: str, force: bool = False) -> dict[str, Any]:
+        """Manually promote a shard's follower (never retried: not idempotent)."""
+        return self._request_with_retry(
+            "POST",
+            f"{self.coordinator_url}/admin/failover/{shard_id}",
+            params={"force": "true" if force else "false"},
+            headers=self._admin_headers(),
+            retry=False,
+        )
+
+    def list_migrations(self) -> list[dict[str, Any]]:
+        """List all migrations known to the coordinator."""
+        return self._request_with_retry(  # type: ignore[return-value]
+            "GET", f"{self.coordinator_url}/admin/migrations", headers=self._admin_headers()
+        )
+
+    def router_health(self) -> dict[str, Any]:
+        """Unauthenticated router liveness (includes its map_version)."""
+        return self._request_with_retry("GET", f"{self.router_url}/health")
+
+    def router_status(self) -> dict[str, Any]:
+        """The router's cached shard map."""
+        return self._request_with_retry("GET", f"{self.router_url}/status")
+
+    def coordinator_health(self) -> dict[str, Any]:
+        """Unauthenticated coordinator liveness."""
+        return self._request_with_retry("GET", f"{self.coordinator_url}/health")
+
+    def node_status(self, url: str) -> dict[str, Any]:
+        """Status of a single shard node (role, term, seq, lag)."""
+        return self._request_with_retry("GET", f"{normalize_node_url(url)}/status", retry=False)
+
     def migration_status(self, migration_id: str) -> dict[str, Any]:
         """Check status of a specific range migration."""
         return self._request_with_retry(
@@ -367,26 +430,49 @@ class DocStoreClient:
             headers=self._admin_headers(),
         )
 
-    def bulk_load(self, docs: list[dict[str, Any]]) -> dict[str, Any]:
-        """Bulk load a list of documents sequentially using unique request_ids."""
-        succeeded = 0
-        failed = 0
-        errors: list[dict[str, Any]] = []
+    def bulk_load(
+        self,
+        docs: list[dict[str, Any]],
+        *,
+        concurrency: int = 1,
+        progress: Callable[[int, bool], None] | None = None,
+    ) -> dict[str, Any]:
+        """Insert many documents, each with its own request_id.
 
-        for d in docs:
-            did = d.get("doc_id")
+        ``concurrency`` > 1 sends inserts from a thread pool. ``progress(index, ok)`` is
+        called after every document.
+        """
+        t0 = time.monotonic()
+        errors: list[dict[str, Any]] = []
+        lock = threading.Lock()
+
+        def one(item: tuple[int, dict[str, Any]]) -> bool:
+            i, d = item
             try:
                 self.insert(d)
-                succeeded += 1
+                ok = True
             except Exception as exc:
-                failed += 1
-                errors.append({"doc_id": did, "error": str(exc)})
+                ok = False
+                with lock:
+                    errors.append({"index": i, "doc_id": d.get("doc_id"), "error": str(exc)})
+            if progress is not None:
+                with lock:
+                    progress(i, ok)
+            return ok
 
+        if concurrency > 1:
+            with ThreadPoolExecutor(max_workers=concurrency) as pool:
+                oks = list(pool.map(one, enumerate(docs)))
+        else:
+            oks = [one(item) for item in enumerate(docs)]
+
+        errors.sort(key=lambda e: e["index"])
         return {
             "total": len(docs),
-            "succeeded": succeeded,
-            "failed": failed,
+            "succeeded": sum(oks),
+            "failed": len(docs) - sum(oks),
             "errors": errors,
+            "elapsed_s": round(time.monotonic() - t0, 3),
         }
 
 
@@ -516,9 +602,13 @@ class AsyncDocStoreClient:
 
         raise DocStoreClientError("Exceeded maximum retries")
 
-    async def insert(self, doc: dict[str, Any], request_id: str | None = None) -> dict[str, Any]:
+    async def insert(
+        self, doc: dict[str, Any], request_id: str | None = None, *, term: int | None = None
+    ) -> dict[str, Any]:
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid, "document": doc}
+        payload: dict[str, Any] = {"request_id": rid, "document": doc}
+        if term is not None:
+            payload["term"] = term
         return await self._request_with_retry(
             "POST", f"{self.router_url}/doc", json_body=payload, request_id=rid
         )
@@ -540,9 +630,13 @@ class AsyncDocStoreClient:
         doc_id: int,
         doc: dict[str, Any],
         request_id: str | None = None,
+        *,
+        term: int | None = None,
     ) -> dict[str, Any]:
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid, "document": doc}
+        payload: dict[str, Any] = {"request_id": rid, "document": doc}
+        if term is not None:
+            payload["term"] = term
         return await self._request_with_retry(
             "PUT",
             f"{self.router_url}/doc/{doc_id}",
@@ -550,9 +644,13 @@ class AsyncDocStoreClient:
             request_id=rid,
         )
 
-    async def delete(self, doc_id: int, request_id: str | None = None) -> dict[str, Any]:
+    async def delete(
+        self, doc_id: int, request_id: str | None = None, *, term: int | None = None
+    ) -> dict[str, Any]:
         rid = request_id or str(uuid.uuid4())
-        payload = {"request_id": rid}
+        payload: dict[str, Any] = {"request_id": rid}
+        if term is not None:
+            payload["term"] = term
         return await self._request_with_retry(
             "DELETE",
             f"{self.router_url}/doc/{doc_id}",

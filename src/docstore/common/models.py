@@ -314,6 +314,14 @@ class Heartbeat(BaseModel):
     timestamp_monotonic: float = Field(
         description="Monotonic clock value on the sending node (for elapsed-time only)."
     )
+    first_read_at: float | None = Field(
+        default=None,
+        description="Wall time of the first successful read served as primary in this term.",
+    )
+    first_write_at: float | None = Field(
+        default=None,
+        description="Wall time of the first committed write served as primary in this term.",
+    )
 
 
 class LeaseGrant(BaseModel):

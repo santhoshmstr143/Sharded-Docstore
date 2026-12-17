@@ -58,6 +58,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s0_f_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8201:8201"
     networks:
       - docstore_net
     deploy:
@@ -99,6 +104,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s0_p_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8200:8200"
     networks:
       - docstore_net
     deploy:
@@ -139,6 +149,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s1_f_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8203:8203"
     networks:
       - docstore_net
     deploy:
@@ -180,6 +195,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s1_p_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8202:8202"
     networks:
       - docstore_net
     deploy:
@@ -220,6 +240,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s2_f_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8205:8205"
     networks:
       - docstore_net
     deploy:
@@ -261,6 +286,11 @@ services:
       - SHARD_OWNERSHIP_EPOCH=1
     volumes:
       - s2_p_data:/data
+    # Loopback only: lets the host-side CLI reach the node directly
+    # (docstore node status / replication / doctor). Data routes still need the
+    # API key and internal routes the cluster HMAC signature.
+    ports:
+      - "127.0.0.1:8204:8204"
     networks:
       - docstore_net
     deploy:

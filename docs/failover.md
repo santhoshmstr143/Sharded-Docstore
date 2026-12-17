@@ -101,6 +101,8 @@ When an old crashed primary restarts, it must never resume as primary from its s
 | **Primary restarts before $D$ elapses** | It recovers as a follower; the coordinator sees the incumbent re-registered as follower and promotes the current follower. |
 | **Promotion metadata write fails** | The follower returns 500 and stays a follower with its old term; the coordinator keeps retrying. |
 | **Unrelated 409 on heartbeat** | Ignored; a primary steps down only on `STALE_TERM`. |
+| **Stale heartbeat reply after promotion** | Followers heartbeat too. A reply is applied only if the node is still in the role and term it had when it sent the heartbeat: a `STALE_TERM` (or lease grant) for an earlier follower heartbeat never demotes (or extends the lease of) a newly promoted primary. |
+| **Router still has the pre-failover map** | Primary reads reach the demoted node, which answers `NOT_PRIMARY`; the router reloads its map and retries on the new primary. |
 | **WAL write/fsync fails on a node** | The node fail-stops: it stops serving (`NODE_NOT_READY`), heartbeating and holding a lease, so the coordinator fails over; the client gets `OUTCOME_UNKNOWN` and retries with the same `request_id`. |
 | **Follower is unsynced when the primary dies** | No automatic promotion (it could lose writes); the shard waits for the primary or an operator's forced failover. |
 | **Primary's data directory is wiped** | It restarts empty; the coordinator knows the shard holds data and registers it as a follower, promotes the replica, and the empty node is rebuilt by snapshot resync. |
@@ -108,3 +110,16 @@ When an old crashed primary restarts, it must never resume as primary from its s
 | **New follower registers in an empty slot** | The coordinator pushes the address to the primary (`/internal/follower`), which resyncs it; it is `SYNCED` only after a successful rejoin. |
 | **Follower crashed between WAL append and apply** | It never acknowledges an entry (duplicate replication or reconciliation check) before applying it and durably recording it as committed. |
 | **Promotion target never confirms** | Retried, then abandoned after 30 attempts so the shard can fail over to the other replica. |
+
+---
+
+## 5. Failover metrics
+
+`GET /admin/status` (and `docstore cluster status`) reports, per failover: `failover_time_s`,
+`read_restoration_time_s` and `write_restoration_time_s`, measured from the estimated crash
+time. The new primary reports its first successful read and first committed write of the new
+term in its heartbeats; the coordinator records them once, on that shard's latest failover
+event. Failed requests and deduplicated retries are not counted. Because writes need a `SYNCED`
+follower, write restoration normally completes only after the old primary has rejoined. Field
+reference: [`api.md`](api.md#failover-metrics-failover_metrics-in-get-adminstatus).
+

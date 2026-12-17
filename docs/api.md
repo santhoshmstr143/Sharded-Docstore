@@ -502,7 +502,9 @@ Nodes register on startup. Protected by HMAC signature.
 
 ### 5.3 Heartbeat (`POST /heartbeat`)
 
-Primary sends periodic heartbeat every `H=1.0s`. Protected by HMAC signature.
+Every node sends a heartbeat every `H=1.0s` (followers too, for liveness; only primaries get a
+lease). Protected by HMAC signature. `first_read_at` / `first_write_at` are optional (see §5.4
+failover metrics).
 
 - **Request:**
   ```json
@@ -514,10 +516,12 @@ Primary sends periodic heartbeat every `H=1.0s`. Protected by HMAC signature.
     "last_applied_seq": 42,
     "follower_acked_seq": 42,
     "follower_state": "SYNCED",
-    "timestamp_monotonic": 1234.56
+    "timestamp_monotonic": 1234.56,
+    "first_read_at": null,
+    "first_write_at": null
   }
   ```
-- **Response (200 OK):** Returns renewed `LeaseGrant`.
+- **Response (200 OK):** Returns renewed `LeaseGrant` (primary) or `null` (follower).
 
 ### 5.4 Coordinator Admin Status (`GET /admin/status`)
 
@@ -554,3 +558,18 @@ Protected by `X-Admin-Token: test-admin-token`.
     "degraded_shards": []
   }
   ```
+
+
+### Failover metrics (`failover_metrics` in `GET /admin/status`)
+
+One record per failover, oldest first:
+
+| Field | Meaning |
+|---|---|
+| `shard_id`, `term` | Shard and the term the failover promoted to |
+| `crash_timestamp` / `detection_timestamp` / `promotion_timestamp` | Estimated crash (detection − `FAILURE_TIMEOUT_S`), detection, promotion (coordinator wall clock) |
+| `first_read_timestamp` / `first_write_timestamp` | First successful read / first committed write served by the new primary in that term, reported in its heartbeats. Recorded once per failover, only for the latest event of the shard, clamped to `[promotion, now]` |
+| `rejoin_timestamp`, `synced_timestamp` | Old primary re-registered as follower; follower reported `SYNCED` |
+| `failover_time_s` | crash → first read (crash → promotion until a read is served) |
+| `read_restoration_time_s` | crash → first successful read (absent until one is served) |
+| `write_restoration_time_s` | crash → first committed write (absent until one commits; never derived from promotion time) |

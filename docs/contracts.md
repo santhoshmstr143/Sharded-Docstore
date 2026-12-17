@@ -168,7 +168,10 @@ Synchronous replication is **never** relaxed (no single-node acknowledgements).
   can reproduce.
 - Lease length taken from a coordinator grant is `expires_at − granted_at` **capped at the
   node's own `L`**, and is added to the node's own monotonic clock.
-- A primary steps down on a heartbeat reply only when it is `409 STALE_TERM`.
+- A primary steps down on a heartbeat reply only when it is `409 STALE_TERM`, **and** only if
+  the heartbeat was sent while it was primary and it is still primary in the term that heartbeat
+  carried. Followers heartbeat too; a stale reply to an earlier (follower) heartbeat never
+  demotes a node promoted in the meantime, and a lease grant for an older term is never applied.
 - Clock assumption: **monotonic clocks for elapsed time only**; single-host Docker Compose;
   no cross-machine clock comparison.
 
@@ -408,7 +411,10 @@ Nodes register on startup with cluster secret:
 Response assigns role, initial term, key ranges, and initial lease grant (if primary).
 
 ### 11.3 `POST /heartbeat`
-Primary sends heartbeat every `H` seconds with monotonic timestamp and replica status:
+Every node (primary and follower) sends a heartbeat every `H` seconds with monotonic timestamp
+and replica status. Only primaries receive lease grants; followers update liveness only.
+`first_read_at` / `first_write_at` (optional, wall time) report the first successful read and
+first committed write the node served as primary in its current term (failover metrics):
 ```json
 {
   "node_id": "shard0-p",
@@ -418,7 +424,9 @@ Primary sends heartbeat every `H` seconds with monotonic timestamp and replica s
   "last_applied_seq": 42,
   "follower_acked_seq": 42,
   "follower_state": "SYNCED",
-  "timestamp_monotonic": 1234.56
+  "timestamp_monotonic": 1234.56,
+  "first_read_at": null,
+  "first_write_at": null
 }
 ```
 Coordinator responds with `LeaseGrant` if valid.
